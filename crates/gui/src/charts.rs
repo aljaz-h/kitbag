@@ -77,3 +77,80 @@ pub fn compare_bars(ui: &mut egui::Ui, rows: &[(&str, String, f32, Color32)]) {
         ui.add_space(2.0);
     }
 }
+
+/// A live history line chart for a 0..=`max` value, newest sample at the right edge.
+/// `slots` is the window length (samples); `unit` is shown on the top axis label.
+pub fn history_chart(ui: &mut egui::Ui, values: &[f32], max: f32, slots: usize, unit: &str, color: Color32, height: f32) {
+    let width = ui.available_width();
+    let (rect, resp) = ui.allocate_exact_size(egui::vec2(width, height), egui::Sense::hover());
+    let painter = ui.painter_at(rect);
+    painter.rect_filled(rect, 6.0, CHART_BG);
+    let plot = Rect::from_min_max(rect.min + egui::vec2(46.0, 12.0), rect.max - egui::vec2(14.0, 24.0));
+    let grid = Color32::from_rgb(0x24, 0x27, 0x2b);
+    let shown: Vec<f32> = values.iter().rev().take(slots).rev().copied().collect();
+    let offset = slots - shown.len();
+    let x_at = |slot: usize| plot.left() + plot.width() * slot as f32 / (slots - 1) as f32;
+    let y_at = |v: f32| plot.bottom() - plot.height() * (v.min(max) / max);
+
+    for k in 0..=4 {
+        let v = max * k as f32 / 4.0;
+        let y = y_at(v);
+        painter.line_segment([egui::pos2(plot.left(), y), egui::pos2(plot.right(), y)], egui::Stroke::new(1.0_f32, if k == 0 { theme::PANEL_HI } else { grid }));
+        let text = if k == 4 { format!("{v:.0}{unit}") } else { format!("{v:.0}") };
+        painter.text(egui::pos2(plot.left() - 8.0, y), egui::Align2::RIGHT_CENTER, text, egui::FontId::proportional(10.0), theme::MUTED);
+    }
+    for (ago, label) in [(slots - 1, "1 min ago"), (slots * 2 / 3, ""), (slots / 3, ""), (0, "now")] {
+        let x = x_at(slots - 1 - ago);
+        if !label.is_empty() {
+            let align = if ago == 0 { egui::Align2::RIGHT_TOP } else { egui::Align2::LEFT_TOP };
+            painter.text(egui::pos2(x, plot.bottom() + 8.0), align, label, egui::FontId::proportional(10.0), theme::MUTED);
+        } else {
+            painter.line_segment([egui::pos2(x, plot.top()), egui::pos2(x, plot.bottom())], egui::Stroke::new(1.0_f32, grid));
+        }
+    }
+
+    let mut mesh = egui::epaint::Mesh::default();
+    let top = Color32::from_rgba_unmultiplied(color.r(), color.g(), color.b(), 70);
+    let bottom = Color32::from_rgba_unmultiplied(color.r(), color.g(), color.b(), 0);
+    let pts: Vec<egui::Pos2> = shown.iter().enumerate().map(|(i, v)| egui::pos2(x_at(offset + i), y_at(*v))).collect();
+    for w in pts.windows(2) {
+        let (q, p) = (w[0], w[1]);
+        let base = mesh.vertices.len() as u32;
+        for (pos, c) in [(q, top), (p, top), (egui::pos2(p.x, plot.bottom()), bottom), (egui::pos2(q.x, plot.bottom()), bottom)] {
+            mesh.vertices.push(egui::epaint::Vertex { pos, uv: egui::epaint::WHITE_UV, color: c });
+        }
+        mesh.indices.extend_from_slice(&[base, base + 1, base + 2, base, base + 2, base + 3]);
+    }
+    painter.add(egui::Shape::mesh(mesh));
+    for w in pts.windows(2) {
+        painter.line_segment([w[0], w[1]], egui::Stroke::new(2.0_f32, color));
+    }
+    if let (Some(p), Some(v)) = (pts.last(), shown.last()) {
+        painter.circle_filled(*p, 8.0, color.gamma_multiply(0.22));
+        painter.circle_filled(*p, 4.0, color);
+        painter.circle_stroke(*p, 4.0, egui::Stroke::new(1.5_f32, CHART_BG));
+        let _ = v;
+    }
+
+    if let Some(pos) = resp.hover_pos().filter(|p| plot.expand2(egui::vec2(6.0, 0.0)).contains(*p)) {
+        let slot = (((pos.x - plot.left()) / plot.width()) * (slots - 1) as f32).round().clamp(0.0, (slots - 1) as f32) as usize;
+        if slot >= offset {
+            let v = shown[slot - offset];
+            let x = x_at(slot);
+            painter.line_segment([egui::pos2(x, plot.top()), egui::pos2(x, plot.bottom())], egui::Stroke::new(1.0_f32, theme::MUTED.gamma_multiply(0.6)));
+            painter.circle_filled(egui::pos2(x, y_at(v)), 4.5, color);
+            let ago = slots - 1 - slot;
+            let when = if ago == 0 { "now".to_string() } else { format!("{ago} s ago") };
+            let galley = painter.layout_no_wrap(format!("{v:.0}{unit}   {when}"), egui::FontId::proportional(12.0), theme::TEXT);
+            let size = galley.size() + egui::vec2(16.0, 10.0);
+            let mut left = x + 12.0;
+            if left + size.x > rect.right() - 4.0 {
+                left = x - 12.0 - size.x;
+            }
+            let tip = Rect::from_min_size(egui::pos2(left, plot.top() + 6.0), size);
+            painter.rect_filled(tip, 5.0, theme::PANEL);
+            painter.rect_stroke(tip, 5.0, egui::Stroke::new(1.0_f32, theme::BORDER));
+            painter.galley(tip.min + egui::vec2(8.0, 5.0), galley, theme::TEXT);
+        }
+    }
+}

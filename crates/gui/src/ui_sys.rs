@@ -3,8 +3,65 @@ use eframe::egui::{self, RichText};
 use kitbag_core::system::{self, human_bytes, human_duration};
 use std::time::Duration;
 
+/// Start the 1-per-second sampler if it is not running. It stops by itself a few
+/// seconds after this page stops being drawn.
+fn ensure_live_sampler(app: &App, ctx: &egui::Context) {
+    use std::sync::atomic::Ordering;
+    let now = kitbag_core::timefmt::now_unix();
+    app.live_seen.store(now, Ordering::Relaxed);
+    if app.live_running.swap(true, Ordering::Relaxed) {
+        return;
+    }
+    let (samples, seen, running, ctx) = (app.live.clone(), app.live_seen.clone(), app.live_running.clone(), ctx.clone());
+    std::thread::spawn(move || {
+        let mut sampler = system::LiveSampler::new();
+        std::thread::sleep(Duration::from_millis(400));
+        while kitbag_core::timefmt::now_unix().saturating_sub(seen.load(Ordering::Relaxed)) < 4 {
+            let s = sampler.sample();
+            if let Ok(mut v) = samples.lock() {
+                v.push(s);
+                if v.len() > 600 {
+                    v.remove(0);
+                }
+            }
+            ctx.request_repaint();
+            std::thread::sleep(Duration::from_millis(1000));
+        }
+        running.store(false, Ordering::Relaxed);
+    });
+}
+
 impl App {
-    pub(crate) fn ui_sys_overview(&mut self, ui: &mut egui::Ui) {
+    pub(crate) fn ui_sys_overview(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+        ensure_live_sampler(self, ctx);
+        let live = self.live.lock().map(|v| v.clone()).unwrap_or_default();
+        if let Some(last) = live.last() {
+            let col = |v: f32| if v < 70.0 { theme::OK } else if v < 90.0 { theme::WARN } else { theme::BAD };
+            let avg_cpu = live.iter().rev().take(60).map(|s| s.cpu_percent).sum::<f32>() / live.iter().rev().take(60).count() as f32;
+            let peak_cpu = live.iter().rev().take(60).map(|s| s.cpu_percent).fold(0.0_f32, f32::max);
+            theme::card(ui, |ui| {
+                ui.label(RichText::new("Live load").strong());
+                ui.add_space(6.0);
+                crate::charts::tile_row(ui, &[
+                    ("PROCESSOR NOW", format!("{:.0}", last.cpu_percent), "%", col(last.cpu_percent)),
+                    ("AVG, LAST MIN", format!("{avg_cpu:.0}"), "%", col(avg_cpu)),
+                    ("PEAK, LAST MIN", format!("{peak_cpu:.0}"), "%", col(peak_cpu)),
+                    ("MEMORY IN USE", format!("{:.0}", last.mem_percent), "%", col(last.mem_percent)),
+                ]);
+                ui.add_space(10.0);
+                ui.label(theme::muted("Processor"));
+                let cpu: Vec<f32> = live.iter().map(|s| s.cpu_percent).collect();
+                crate::charts::history_chart(ui, &cpu, 100.0, 60, "%", theme::ACCENT, 150.0);
+                ui.add_space(8.0);
+                ui.label(theme::muted("Memory"));
+                let mem: Vec<f32> = live.iter().map(|s| s.mem_percent).collect();
+                crate::charts::history_chart(ui, &mem, 100.0, 60, "%", theme::WARN, 110.0);
+            });
+        } else {
+            theme::card(ui, |ui| {
+                ui.label(theme::muted("Measuring processor and memory load..."));
+            });
+        }
         theme::card(ui, |ui| {
             let s = &self.summary;
             egui::Grid::new("sys").num_columns(2).spacing([24.0, 6.0]).show(ui, |ui| {

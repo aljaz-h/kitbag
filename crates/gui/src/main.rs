@@ -125,6 +125,9 @@ struct App {
     updates: Option<Result<Vec<kitbag_core::software::Update>, String>>,
     software_filter: String,
     ping_host: String,
+    live: Arc<std::sync::Mutex<Vec<system::LiveSample>>>,
+    live_seen: Arc<std::sync::atomic::AtomicU64>,
+    live_running: Arc<std::sync::atomic::AtomicBool>,
     ping_running: Arc<std::sync::atomic::AtomicBool>,
     ping_samples: Arc<std::sync::Mutex<Vec<Option<f64>>>>,
     export_msg: Option<Result<std::path::PathBuf, String>>,
@@ -239,6 +242,9 @@ impl App {
             updates: None,
             software_filter: String::new(),
             ping_host: "1.1.1.1".into(),
+            live: Arc::new(std::sync::Mutex::new(Vec::new())),
+            live_seen: Arc::new(std::sync::atomic::AtomicU64::new(0)),
+            live_running: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             ping_running: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             ping_samples: Arc::new(std::sync::Mutex::new(Vec::new())),
             export_msg: None,
@@ -501,7 +507,7 @@ impl eframe::App for App {
                     }
                     match self.page {
                         Page::Home => self.ui_home(ui, ctx),
-                        Page::SysOverview => self.ui_sys_overview(ui),
+                        Page::SysOverview => self.ui_sys_overview(ui, ctx),
                         Page::SysProcs => self.ui_sys_procs(ui, ctx),
                         Page::NetDoctor => self.ui_net_doctor(ui, ctx),
                         Page::NetTrace => self.ui_net_trace(ui, ctx),

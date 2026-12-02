@@ -165,3 +165,54 @@ mod tests {
         assert!(s.ram_total_bytes > 0);
     }
 }
+
+/// One live reading of processor and memory load, both 0..=100.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct LiveSample {
+    pub cpu_percent: f32,
+    pub mem_percent: f32,
+}
+
+/// Keeps a `System` around so CPU load can be measured between readings.
+pub struct LiveSampler {
+    sys: System,
+}
+
+impl LiveSampler {
+    pub fn new() -> Self {
+        let mut sys = System::new();
+        sys.refresh_cpu_usage();
+        Self { sys }
+    }
+
+    /// Call about once a second. The first call after `new` may read low.
+    pub fn sample(&mut self) -> LiveSample {
+        self.sys.refresh_cpu_usage();
+        self.sys.refresh_memory();
+        let total = self.sys.total_memory().max(1) as f32;
+        LiveSample {
+            cpu_percent: self.sys.global_cpu_usage().clamp(0.0, 100.0),
+            mem_percent: (self.sys.used_memory() as f32 / total * 100.0).clamp(0.0, 100.0),
+        }
+    }
+}
+
+impl Default for LiveSampler {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+#[cfg(test)]
+mod live_tests {
+    use super::*;
+
+    #[test]
+    fn live_sample_is_in_range() {
+        let mut s = LiveSampler::new();
+        std::thread::sleep(std::time::Duration::from_millis(250));
+        let a = s.sample();
+        assert!((0.0..=100.0).contains(&a.cpu_percent));
+        assert!(a.mem_percent > 0.0 && a.mem_percent <= 100.0);
+    }
+}
