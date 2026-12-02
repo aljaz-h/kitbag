@@ -62,24 +62,15 @@ impl App {
                 ui.label(theme::muted("Measuring processor and memory load..."));
             });
         }
-        theme::card(ui, |ui| {
-            let s = &self.summary;
-            egui::Grid::new("sys").num_columns(2).spacing([24.0, 6.0]).show(ui, |ui| {
-                let rows = [
-                    ("Host", s.hostname.clone()),
-                    ("OS", s.os.clone()),
-                    ("Kernel / build", s.kernel.clone()),
-                    ("Uptime", human_duration(s.uptime_secs)),
-                    ("CPU", format!("{} ({} cores)", s.cpu_brand, s.cpu_cores)),
-                    ("Memory", format!("{} used of {}", human_bytes(s.ram_used_bytes), human_bytes(s.ram_total_bytes))),
-                ];
-                for (k, v) in rows {
-                    ui.label(theme::muted(k));
-                    ui.label(v);
-                    ui.end_row();
-                }
-            });
-        });
+        let s = &self.summary;
+        crate::charts::info_card(ui, "sys", egui_phosphor::regular::DESKTOP, "This computer", &[
+            (egui_phosphor::regular::DESKTOP_TOWER, "Host", s.hostname.clone()),
+            (egui_phosphor::regular::APP_WINDOW, "OS", s.os.clone()),
+            (egui_phosphor::regular::TERMINAL_WINDOW, "Kernel / build", s.kernel.clone()),
+            (egui_phosphor::regular::CLOCK, "Uptime", human_duration(s.uptime_secs)),
+            (egui_phosphor::regular::CPU, "CPU", format!("{} ({} cores)", s.cpu_brand, s.cpu_cores)),
+            (egui_phosphor::regular::MEMORY, "Memory", format!("{} used of {}", human_bytes(s.ram_used_bytes), human_bytes(s.ram_total_bytes))),
+        ]);
         if ui.button(format!("{}  Refresh", egui_phosphor::regular::ARROWS_CLOCKWISE)).clicked() {
             self.summary = system::summary();
         }

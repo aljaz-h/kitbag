@@ -99,23 +99,15 @@ impl App {
                 });
                 let s = &r.status;
                 if s.connected {
-                    theme::card(ui, |ui| {
-                        egui::Grid::new("wifistatus").num_columns(2).spacing([18.0, 4.0]).show(ui, |ui| {
-                            let mut row = |k: &str, v: String| {
-                                ui.label(theme::muted(k));
-                                ui.label(v);
-                                ui.end_row();
-                            };
-                            row("Network", s.ssid.clone());
-                            row("Signal", s.signal_percent.map(|x| format!("{x}%")).unwrap_or("-".into()));
-                            row("Channel", s.channel.map(|x| x.to_string()).unwrap_or("-".into()));
-                            if !s.band.is_empty() {
-                                row("Band", s.band.clone());
-                            }
-                            row("Standard", s.radio_type.clone());
-                            row("Speed (down / up)", format!("{} / {} Mbps", s.rx_mbps.map(|x| format!("{x:.0}")).unwrap_or("-".into()), s.tx_mbps.map(|x| format!("{x:.0}")).unwrap_or("-".into())));
-                        });
-                    });
+                    let dash = |o: Option<String>| o.unwrap_or("-".into());
+                    crate::charts::info_card(ui, "wifistatus", egui_phosphor::regular::WIFI_HIGH, "Connected network", &[
+                        (egui_phosphor::regular::WIFI_HIGH, "Network", s.ssid.clone()),
+                        (egui_phosphor::regular::CELL_SIGNAL_FULL, "Signal", dash(s.signal_percent.map(|x| format!("{x}%")))),
+                        (egui_phosphor::regular::HASH, "Channel", dash(s.channel.map(|x| x.to_string()))),
+                        (egui_phosphor::regular::BROADCAST, "Band", s.band.clone()),
+                        (egui_phosphor::regular::WAVE_SINE, "Standard", s.radio_type.clone()),
+                        (egui_phosphor::regular::GAUGE, "Speed (down / up)", format!("{} / {} Mbps", dash(s.rx_mbps.map(|x| format!("{x:.0}"))), dash(s.tx_mbps.map(|x| format!("{x:.0}"))))),
+                    ]);
                 }
                 theme::section(ui, "Nearby access points");
                 theme::card(ui, |ui| {
@@ -242,21 +234,14 @@ impl App {
                     }
                     ui.label(&b.advice);
                 });
-                theme::card(ui, |ui| {
-                    egui::Grid::new("batterygrid").num_columns(2).spacing([18.0, 4.0]).show(ui, |ui| {
-                        let mut row = |k: &str, v: String| {
-                            ui.label(theme::muted(k));
-                            ui.label(v);
-                            ui.end_row();
-                        };
-                        row("Battery", b.name.clone());
-                        row("Charge now", b.charge_percent.map(|c| format!("{c}%")).unwrap_or("-".into()));
-                        row("State", b.status.clone());
-                        row("Designed capacity", b.design_mwh.map(|c| format!("{c} mWh")).unwrap_or("-".into()));
-                        row("Full-charge capacity now", b.full_mwh.map(|c| format!("{c} mWh")).unwrap_or("-".into()));
-                        row("Charge cycles", b.cycles.map(|c| c.to_string()).unwrap_or("not reported".into()));
-                    });
-                });
+                crate::charts::info_card(ui, "batterygrid", egui_phosphor::regular::BATTERY_FULL, "Battery details", &[
+                    (egui_phosphor::regular::BATTERY_FULL, "Battery", b.name.clone()),
+                    (egui_phosphor::regular::LIGHTNING, "Charge now", b.charge_percent.map(|c| format!("{c}%")).unwrap_or("-".into())),
+                    (egui_phosphor::regular::PLUGS, "State", b.status.clone()),
+                    (egui_phosphor::regular::RULER, "Designed capacity", b.design_mwh.map(|c| format!("{c} mWh")).unwrap_or("-".into())),
+                    (egui_phosphor::regular::GAUGE, "Full-charge capacity now", b.full_mwh.map(|c| format!("{c} mWh")).unwrap_or("-".into())),
+                    (egui_phosphor::regular::ARROWS_CLOCKWISE, "Charge cycles", b.cycles.map(|c| c.to_string()).unwrap_or("not reported".into())),
+                ]);
             }
             None => {}
         }
@@ -324,13 +309,43 @@ impl App {
                 if ui.button(format!("{}  Copy as text", egui_phosphor::regular::COPY_SIMPLE)).clicked() {
                     ctx.copy_text(text.clone());
                 }
-                theme::card(ui, |ui| {
-                    ui.label(RichText::new(format!("{} {}", h.manufacturer, h.model)).size(18.0).strong());
-                    ui.label(theme::muted(format!("Serial number: {}", h.serial)));
-                });
-                theme::card(ui, |ui| {
-                    ui.monospace(&text);
-                });
+                crate::charts::device_card(ui, egui_phosphor::regular::DESKTOP_TOWER, theme::ACCENT, &format!("{} {}", h.manufacturer, h.model).trim().to_string(), &format!("Serial number: {}", h.serial), &[]);
+                let cores: u32 = h.cpus.iter().map(|c| c.cores).sum();
+                let threads: u32 = h.cpus.iter().map(|c| c.threads).sum();
+                crate::charts::tile_row(ui, &[
+                    ("MEMORY", format!("{:.0}", h.total_ram_bytes as f64 / 1_073_741_824.0), "GB", theme::TEXT),
+                    ("CORES", cores.to_string(), "", theme::TEXT),
+                    ("THREADS", threads.to_string(), "", theme::TEXT),
+                    ("GRAPHICS", h.gpus.len().to_string(), "", theme::TEXT),
+                ]);
+                ui.add_space(8.0);
+                crate::charts::info_card(ui, "hwsys", egui_phosphor::regular::CIRCUITRY, "System", &[
+                    (egui_phosphor::regular::BARCODE, "Serial number", h.serial.clone()),
+                    (egui_phosphor::regular::HARD_DRIVES, "BIOS", h.bios.clone()),
+                    (egui_phosphor::regular::CIRCUITRY, "Motherboard", h.board.clone()),
+                    (egui_phosphor::regular::APP_WINDOW, "Windows", h.os.clone()),
+                    (egui_phosphor::regular::CALENDAR, "Installed on", h.os_installed.clone()),
+                ]);
+                if !h.cpus.is_empty() {
+                    theme::section(ui, "Processor");
+                    for c in &h.cpus {
+                        crate::charts::device_card(ui, egui_phosphor::regular::CPU, theme::ACCENT, &c.name, &format!("{} cores, {} threads", c.cores, c.threads), &[]);
+                    }
+                }
+                if !h.memory.is_empty() {
+                    theme::section(ui, "Memory modules");
+                    for m in &h.memory {
+                        let size = kitbag_core::system::human_bytes(m.bytes);
+                        let speed = m.mhz.map(|x| format!("{x} MHz")).unwrap_or_default();
+                        crate::charts::device_card(ui, egui_phosphor::regular::MEMORY, theme::WARN, &format!("{}   {}", size, speed).trim().to_string(), &m.slot, &[("Maker", m.maker.clone()), ("Part number", m.part.clone())]);
+                    }
+                }
+                if !h.gpus.is_empty() {
+                    theme::section(ui, "Graphics");
+                    for g in &h.gpus {
+                        crate::charts::device_card(ui, egui_phosphor::regular::GRAPHICS_CARD, theme::OK, &g.name, "", &[("Driver", g.driver.clone())]);
+                    }
+                }
             }
             None => {}
         }
@@ -353,22 +368,16 @@ impl App {
                             ctx.copy_text(r.ip.clone());
                         }
                     });
-                    egui::Grid::new("pipgrid").num_columns(2).spacing([18.0, 4.0]).show(ui, |ui| {
-                        let mut row = |k: &str, v: String| {
-                            if !v.is_empty() {
-                                ui.label(theme::muted(k));
-                                ui.label(v);
-                                ui.end_row();
-                            }
-                        };
-                        row("ISP", r.isp.clone());
-                        row("Network (ASN)", r.asn.clone());
-                        row("Location", [r.city.as_str(), r.region.as_str(), r.country.as_str()].iter().filter(|s| !s.is_empty()).cloned().collect::<Vec<_>>().join(", "));
-                        row("Time zone", r.timezone.clone());
-                        row("Reverse DNS", r.hostname.clone());
-                    });
-                    ui.label(theme::muted("Location is approximate and often reflects the ISP's hub, not your street."));
                 });
+                let place = [r.city.as_str(), r.region.as_str(), r.country.as_str()].iter().filter(|s| !s.is_empty()).cloned().collect::<Vec<_>>().join(", ");
+                crate::charts::info_card(ui, "pipgrid", egui_phosphor::regular::GLOBE, "Where this address comes from", &[
+                    (egui_phosphor::regular::BUILDINGS, "ISP", r.isp.clone()),
+                    (egui_phosphor::regular::NETWORK, "Network (ASN)", r.asn.clone()),
+                    (egui_phosphor::regular::MAP_PIN, "Location", place),
+                    (egui_phosphor::regular::CLOCK, "Time zone", r.timezone.clone()),
+                    (egui_phosphor::regular::SIGNPOST, "Reverse DNS", r.hostname.clone()),
+                ]);
+                ui.label(theme::muted("Location is approximate and often reflects the ISP's hub, not your street."));
             }
             None => {}
         }

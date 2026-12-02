@@ -578,7 +578,7 @@ impl App {
                 // Left-aligned nav row with a subtle highlight (painted by hand so text aligns left).
                 let nav_button = |ui: &mut egui::Ui, selected: bool, icon: &str, label: &str| -> bool {
                     let (rect, resp) =
-                        ui.allocate_exact_size(egui::vec2(ui.available_width(), 27.0), egui::Sense::click());
+                        ui.allocate_exact_size(egui::vec2(ui.available_width(), 33.0), egui::Sense::click());
                     if ui.is_rect_visible(rect) {
                         let bg = if selected {
                             egui::Color32::from_rgb(0x3b, 0x55, 0x63)
@@ -593,14 +593,14 @@ impl App {
                             rect.left_center() + egui::vec2(10.0, 0.0),
                             egui::Align2::LEFT_CENTER,
                             icon,
-                            egui::FontId::proportional(16.0),
+                            egui::FontId::proportional(19.0),
                             if selected { theme::ACCENT } else { theme::MUTED },
                         );
                         ui.painter().text(
-                            rect.left_center() + egui::vec2(34.0, 0.0),
+                            rect.left_center() + egui::vec2(38.0, 0.0),
                             egui::Align2::LEFT_CENTER,
                             label,
-                            egui::FontId::proportional(14.0),
+                            egui::FontId::proportional(16.0),
                             color,
                         );
                     }
@@ -634,7 +634,7 @@ impl App {
                 ui.add_space(6.0);
                 for cat in Category::ALL {
                     let open = self.open_cat == Some(cat);
-                    let title = RichText::new(format!("{}  {}", cat.icon(), cat.name().to_uppercase())).small().strong().color(theme::MUTED);
+                    let title = RichText::new(format!("{}  {}", cat.icon(), cat.name().to_uppercase())).size(12.5).strong().color(theme::MUTED);
                     let resp = egui::CollapsingHeader::new(title)
                         .id_salt(cat.name())
                         .open(Some(open))

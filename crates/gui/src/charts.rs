@@ -154,3 +154,58 @@ pub fn history_chart(ui: &mut egui::Ui, values: &[f32], max: f32, slots: usize, 
         }
     }
 }
+
+/// A rounded square with an icon inside, tinted with `color`.
+pub fn icon_chip(ui: &mut egui::Ui, icon: &str, color: Color32, size: f32) {
+    let (r, _) = ui.allocate_exact_size(egui::vec2(size, size), egui::Sense::hover());
+    ui.painter().rect_filled(r, size * 0.28, color.gamma_multiply(0.16));
+    ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, icon, egui::FontId::proportional(size * 0.56), color);
+}
+
+/// A card with an icon + title header and rows of (icon, label, value). Empty values are skipped.
+pub fn info_card(ui: &mut egui::Ui, id: &str, icon: &str, title: &str, rows: &[(&str, &str, String)]) {
+    theme::card(ui, |ui| {
+        ui.horizontal(|ui| {
+            icon_chip(ui, icon, theme::ACCENT, 32.0);
+            ui.label(egui::RichText::new(title).size(16.0).strong());
+        });
+        ui.add_space(8.0);
+        egui::Grid::new(id).num_columns(3).spacing([10.0, 8.0]).show(ui, |ui| {
+            for (ic, label, value) in rows {
+                if value.trim().is_empty() {
+                    continue;
+                }
+                ui.label(egui::RichText::new(*ic).size(16.0).color(theme::MUTED));
+                ui.label(theme::muted(*label));
+                ui.add(egui::Label::new(value.as_str()).wrap());
+                ui.end_row();
+            }
+        });
+    });
+}
+
+/// A device-style card: big icon, a title, a muted subtitle and optional detail chips under it.
+pub fn device_card(ui: &mut egui::Ui, icon: &str, color: Color32, title: &str, subtitle: &str, details: &[(&str, String)]) {
+    theme::card(ui, |ui| {
+        ui.horizontal(|ui| {
+            icon_chip(ui, icon, color, 40.0);
+            ui.vertical(|ui| {
+                ui.label(egui::RichText::new(title).size(15.0).strong());
+                if !subtitle.is_empty() {
+                    ui.label(theme::muted(subtitle));
+                }
+            });
+        });
+        let shown: Vec<&(&str, String)> = details.iter().filter(|(_, v)| !v.trim().is_empty()).collect();
+        if !shown.is_empty() {
+            ui.add_space(6.0);
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing.x = 18.0;
+                for (k, v) in shown {
+                    ui.label(theme::muted(*k));
+                    ui.label(v.as_str());
+                }
+            });
+        }
+    });
+}
