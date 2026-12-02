@@ -46,8 +46,8 @@ impl Category {
 
     pub fn pages(self) -> &'static [Page] {
         match self {
-            Category::System => &[Page::SysOverview, Page::SysProcs, Page::SysStartup, Page::SysEvents],
-            Category::Network => &[Page::NetDoctor, Page::NetTrace, Page::NetDns, Page::NetPorts, Page::NetListen, Page::NetWifi, Page::NetShares],
+            Category::System => &[Page::SysOverview, Page::SysProcs, Page::SysStartup, Page::SysEvents, Page::SysServices, Page::SysHardware, Page::SysBattery],
+            Category::Network => &[Page::NetDoctor, Page::NetTrace, Page::NetDns, Page::NetPublicIp, Page::NetPorts, Page::NetListen, Page::NetWifi, Page::NetShares],
             Category::Disk => &[
                 Page::DiskVolumes,
                 Page::DiskSmart,
@@ -77,11 +77,15 @@ pub enum Page {
     SysProcs,
     SysStartup,
     SysEvents,
+    SysServices,
+    SysHardware,
+    SysBattery,
     NetDoctor,
     NetTrace,
     NetDns,
     NetPorts,
     NetListen,
+    NetPublicIp,
     NetWifi,
     NetShares,
     DiskVolumes,
@@ -112,11 +116,15 @@ impl Page {
             Page::SysProcs => "Processes & disk I/O",
             Page::SysStartup => "Startup programs",
             Page::SysEvents => "Event log errors",
+            Page::SysServices => "Services",
+            Page::SysHardware => "Hardware inventory",
+            Page::SysBattery => "Battery health",
             Page::NetDoctor => "Network doctor",
             Page::NetTrace => "Traceroute",
             Page::NetDns => "DNS lookup",
             Page::NetPorts => "Port scanner",
             Page::NetListen => "Listening ports",
+            Page::NetPublicIp => "Public IP & ISP",
             Page::NetWifi => "Wi-Fi diagnostics",
             Page::NetShares => "Mapped drives",
             Page::DiskVolumes => "Volumes & health",
@@ -148,11 +156,15 @@ impl Page {
             Page::SysProcs => i::CPU,
             Page::SysStartup => i::ROCKET_LAUNCH,
             Page::SysEvents => i::WARNING_OCTAGON,
+            Page::SysServices => i::GEAR_SIX,
+            Page::SysHardware => i::DESKTOP_TOWER,
+            Page::SysBattery => i::BATTERY_HIGH,
             Page::NetDoctor => i::STETHOSCOPE,
             Page::NetTrace => i::SIGNPOST,
             Page::NetDns => i::GLOBE,
             Page::NetPorts => i::PLUGS_CONNECTED,
             Page::NetListen => i::PLUGS,
+            Page::NetPublicIp => i::GLOBE_HEMISPHERE_WEST,
             Page::NetWifi => i::WIFI_HIGH,
             Page::NetShares => i::LINK,
             Page::DiskVolumes => i::HARD_DRIVES,
@@ -181,11 +193,15 @@ impl Page {
             Page::Home => "Health at a glance and one-click starting points.",
             Page::SysOverview => "OS, CPU, memory and uptime of this machine.",
             Page::SysStartup => "Programs that launch when Windows starts, and leftovers whose program is gone.",
+            Page::SysServices => "Windows services, with automatic ones that are not running highlighted. Read only.",
+            Page::SysHardware => "Model, serial number, BIOS, CPU, memory modules and graphics, ready to paste into a ticket.",
+            Page::SysBattery => "How much charge the battery holds now compared with when it was new.",
             Page::SysEvents => "Recent crashes and errors from the Windows logs, grouped and explained.",
             Page::SysProcs => "Which programs use the most memory, and which are hammering the disk.",
             Page::NetDoctor => "Checks connectivity layer by layer and explains where it breaks.",
             Page::NetTrace => "See every router between this PC and a destination, and where traffic stops.",
             Page::NetDns => "Resolve a hostname through this machine's own resolver.",
+            Page::NetPublicIp => "The address the internet sees for this connection, and who your ISP is.",
             Page::NetListen => "Which program is listening on which port, and whether it is open to the network.",
             Page::NetWifi => "Signal, channel, speed and crowding from nearby networks, with advice.",
             Page::NetPorts => "Check which TCP ports answer on a host.",
@@ -244,6 +260,6 @@ mod tests {
             assert_eq!(all.iter().filter(|x| *x == p).count(), 1, "{p:?} listed twice");
             assert!(p.category().is_some());
         }
-        assert_eq!(all.len(), 29); // everything except Home
+        assert_eq!(all.len(), 33); // everything except Home
     }
 }

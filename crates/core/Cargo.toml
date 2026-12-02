@@ -10,6 +10,7 @@ sysinfo = "0.33"
 sha2 = "0.10"
 md5 = "0.7"
 rand = "0.8"
+ureq = "2"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "gif", "bmp", "webp"] }
 
 [dev-dependencies]

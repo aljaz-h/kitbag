@@ -220,6 +220,160 @@ impl App {
         }
     }
 
+    pub(crate) fn ui_sys_battery(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+        use kitbag_core::battery::Condition;
+        if self.run_button(ui, "Check battery") {
+            self.spawn(ctx, "Reading battery", |_| Msg::Battery(kitbag_core::battery::read()));
+        }
+        match &self.battery {
+            Some(Err(e)) => error_card(ui, e),
+            Some(Ok(b)) if !b.present => note(ui, &b.advice),
+            Some(Ok(b)) => {
+                theme::card(ui, |ui| {
+                    let col = match b.condition {
+                        Condition::Good => theme::OK,
+                        Condition::Fair => theme::WARN,
+                        Condition::Worn => theme::BAD,
+                        Condition::Unknown => theme::MUTED,
+                    };
+                    if let Some(h) = b.health_percent {
+                        ui.label(RichText::new(format!("{h:.0}% of original capacity")).size(20.0).strong().color(col));
+                        ui.add(egui::ProgressBar::new((h / 100.0) as f32).fill(col));
+                    }
+                    ui.label(&b.advice);
+                });
+                theme::card(ui, |ui| {
+                    egui::Grid::new("batterygrid").num_columns(2).spacing([18.0, 4.0]).show(ui, |ui| {
+                        let mut row = |k: &str, v: String| {
+                            ui.label(theme::muted(k));
+                            ui.label(v);
+                            ui.end_row();
+                        };
+                        row("Battery", b.name.clone());
+                        row("Charge now", b.charge_percent.map(|c| format!("{c}%")).unwrap_or("-".into()));
+                        row("State", b.status.clone());
+                        row("Designed capacity", b.design_mwh.map(|c| format!("{c} mWh")).unwrap_or("-".into()));
+                        row("Full-charge capacity now", b.full_mwh.map(|c| format!("{c} mWh")).unwrap_or("-".into()));
+                        row("Charge cycles", b.cycles.map(|c| c.to_string()).unwrap_or("not reported".into()));
+                    });
+                });
+            }
+            None => {}
+        }
+    }
+
+    pub(crate) fn ui_sys_services(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+        theme::card(ui, |ui| {
+            ui.horizontal(|ui| {
+                if self.run_button(ui, "List services") {
+                    self.spawn(ctx, "Reading services", |_| Msg::Services(kitbag_core::services::list()));
+                }
+                ui.selectable_value(&mut self.services_mode, 0, "Problems");
+                ui.selectable_value(&mut self.services_mode, 1, "Running");
+                ui.selectable_value(&mut self.services_mode, 2, "All");
+                ui.add(egui::TextEdit::singleline(&mut self.services_filter).hint_text("Filter by name...").desired_width(200.0));
+            });
+            ui.label(theme::muted("\"Problems\" = set to start automatically but not running. Some are meant to stop after their job is done. Kitbag only shows services; use services.msc to change them."));
+        });
+        match &self.services {
+            Some(Err(e)) => error_card(ui, e),
+            Some(Ok(v)) => {
+                let f = self.services_filter.trim().to_lowercase();
+                let shown: Vec<_> = v
+                    .iter()
+                    .filter(|s| match self.services_mode {
+                        0 => s.problem,
+                        1 => s.state.eq_ignore_ascii_case("Running"),
+                        _ => true,
+                    })
+                    .filter(|s| f.is_empty() || s.name.to_lowercase().contains(&f) || s.display_name.to_lowercase().contains(&f))
+                    .collect();
+                ui.label(theme::muted(format!("{} of {} services shown, {} flagged", shown.len(), v.len(), v.iter().filter(|s| s.problem).count())));
+                theme::card(ui, |ui| {
+                    egui::Grid::new("svcgrid").num_columns(4).spacing([18.0, 4.0]).striped(true).show(ui, |ui| {
+                        for h in ["Service", "State", "Starts", "Runs as"] {
+                            ui.label(theme::muted(h));
+                        }
+                        ui.end_row();
+                        for s in shown.iter().take(600) {
+                            ui.label(format!("{}  ({})", s.display_name, s.name));
+                            if s.problem {
+                                ui.label(theme::warn_text(&s.state));
+                            } else {
+                                ui.label(&s.state);
+                            }
+                            ui.label(&s.start_mode);
+                            ui.label(theme::muted(&s.account));
+                            ui.end_row();
+                        }
+                    });
+                });
+            }
+            None => {}
+        }
+    }
+
+    pub(crate) fn ui_sys_hardware(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+        if self.run_button(ui, "Read hardware") {
+            self.spawn(ctx, "Reading hardware", |_| Msg::Hardware(kitbag_core::hardware::read()));
+        }
+        match &self.hardware {
+            Some(Err(e)) => error_card(ui, e),
+            Some(Ok(h)) => {
+                let text = h.to_text();
+                if ui.button(format!("{}  Copy as text", egui_phosphor::regular::COPY_SIMPLE)).clicked() {
+                    ctx.copy_text(text.clone());
+                }
+                theme::card(ui, |ui| {
+                    ui.label(RichText::new(format!("{} {}", h.manufacturer, h.model)).size(18.0).strong());
+                    ui.label(theme::muted(format!("Serial number: {}", h.serial)));
+                });
+                theme::card(ui, |ui| {
+                    ui.monospace(&text);
+                });
+            }
+            None => {}
+        }
+    }
+
+    pub(crate) fn ui_net_publicip(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+        theme::card(ui, |ui| {
+            if self.run_button(ui, "Look up my public IP") {
+                self.spawn(ctx, "Looking up public IP", |_| Msg::PublicIp(kitbag_core::publicip::lookup()));
+            }
+            ui.label(theme::muted("Asks ipinfo.io, so your public address is sent to that service. Nothing else is sent."));
+        });
+        match &self.public_ip {
+            Some(Err(e)) => error_card(ui, e),
+            Some(Ok(r)) => {
+                theme::card(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.label(RichText::new(&r.ip).size(22.0).strong());
+                        if ui.small_button(format!("{}  Copy", egui_phosphor::regular::COPY_SIMPLE)).clicked() {
+                            ctx.copy_text(r.ip.clone());
+                        }
+                    });
+                    egui::Grid::new("pipgrid").num_columns(2).spacing([18.0, 4.0]).show(ui, |ui| {
+                        let mut row = |k: &str, v: String| {
+                            if !v.is_empty() {
+                                ui.label(theme::muted(k));
+                                ui.label(v);
+                                ui.end_row();
+                            }
+                        };
+                        row("ISP", r.isp.clone());
+                        row("Network (ASN)", r.asn.clone());
+                        row("Location", [r.city.as_str(), r.region.as_str(), r.country.as_str()].iter().filter(|s| !s.is_empty()).cloned().collect::<Vec<_>>().join(", "));
+                        row("Time zone", r.timezone.clone());
+                        row("Reverse DNS", r.hostname.clone());
+                    });
+                    ui.label(theme::muted("Location is approximate and often reflects the ISP's hub, not your street."));
+                });
+            }
+            None => {}
+        }
+    }
+
     pub(crate) fn repair_confirm_window(&mut self, ctx: &egui::Context) {
         let Some(id) = self.repair_confirm else { return };
         let Some(r) = repair::all().into_iter().find(|r| r.id == id) else {

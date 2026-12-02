@@ -17,9 +17,13 @@ search box). The CLI uses the same groups as subcommands.
 | | Top memory users, disk I/O per process | `kb sys procs`, `kb sys io` |
 | | Startup programs (Windows) | `kb sys startup` |
 | | Event log errors, grouped and explained (Windows) | `kb sys events --days 7` |
+| | Services; automatic-but-stopped highlighted (Windows) | `kb sys services` |
+| | Hardware inventory: model, serial, BIOS, RAM, GPU (Windows) | `kb sys hardware` |
+| | Battery health (Windows laptops) | `kb sys battery` |
 | Network | Network doctor (IP -> DNS -> HTTPS + diagnosis) | `kb net doctor` |
 | | Listening ports and the program behind each (Windows) | `kb net listen` |
 | | Wi-Fi diagnostics: signal, channel, crowding (Windows) | `kb net wifi` |
+| | Public IP address and ISP (asks ipinfo.io) | `kb net ip` |
 | | Traceroute (where traffic stops) | `kb net trace example.com` |
 | | DNS lookup | `kb net dns example.com` |
 | | Port scanner | `kb net port host 80,443,8000-8010` |
@@ -61,7 +65,8 @@ Run the tests: `cargo test --workspace`
 
 ## Safety notes
 
-- Everything is read-only except the Cleanup assistant. It only empties known temp/cache
+- **Privacy:** Kitbag never phones home. The only tool that contacts the internet is "Public IP & ISP" (`kb net ip`), and only when you click it; it sends your public address to ipinfo.io like any website would.
+- Everything is read-only except the Cleanup assistant and the confirmed One-click fixes. It only empties known temp/cache
   folders, never follows symlinks/junctions, never touches a drive root, and always asks
   for confirmation (GUI dialog, or `--apply` plus typing YES in the CLI).
 - Duplicate finder, similar pictures, damaged-file check, empty folders, large files and the read-error scan never modify anything.

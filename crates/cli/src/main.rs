@@ -76,6 +76,16 @@ enum SysCmd {
     },
     /// Programs that start with Windows
     Startup,
+    /// Battery wear and health (laptops)
+    Battery,
+    /// Windows services; by default only problems
+    Services {
+        /// Show every service
+        #[arg(short, long)]
+        all: bool,
+    },
+    /// Model, serial number, BIOS, CPU, RAM and graphics
+    Hardware,
     /// Recent crashes and errors from the Windows event logs
     Events {
         #[arg(short, long, default_value_t = 7)]
@@ -105,6 +115,8 @@ enum NetCmd {
     },
     /// Wi-Fi signal, channel and advice (Windows)
     Wifi,
+    /// Public IP address and ISP (asks ipinfo.io)
+    Ip,
     /// Which program listens on which TCP port (Windows)
     Listen,
     /// Test TCP ports, e.g. `kb net port example.com 80,443,8000-8010`
@@ -318,6 +330,43 @@ fn fix(cmd: FixCmd, j: bool) -> Result<(), String> {
 
 fn sys(cmd: SysCmd, j: bool) -> Result<(), String> {
     match cmd {
+        SysCmd::Battery => {
+            let b = kitbag_core::battery::read()?;
+            if j {
+                return json(&b);
+            }
+            if b.present {
+                println!("{}  charge {}%  {}", b.name, b.charge_percent.unwrap_or(0), b.status);
+                if let Some(h) = b.health_percent {
+                    println!("Health: {h:.0}% of original capacity ({} of {} mWh)", b.full_mwh.unwrap_or(0), b.design_mwh.unwrap_or(0));
+                }
+                if let Some(c) = b.cycles {
+                    println!("Charge cycles: {c}");
+                }
+            }
+            println!("{}", b.advice);
+            Ok(())
+        }
+        SysCmd::Services { all } => {
+            let v = kitbag_core::services::list()?;
+            let shown: Vec<_> = v.iter().filter(|s| all || s.problem).collect();
+            if j {
+                return json(&shown);
+            }
+            for s in &shown {
+                println!("{:<10} {:<8} {}  ({})", s.state, s.start_mode, s.display_name, s.name);
+            }
+            println!("{} shown of {} services{}", shown.len(), v.len(), if all { "" } else { " (automatic but not running; use --all for everything)" });
+            Ok(())
+        }
+        SysCmd::Hardware => {
+            let h = kitbag_core::hardware::read()?;
+            if j {
+                return json(&h);
+            }
+            print!("{}", h.to_text());
+            Ok(())
+        }
         SysCmd::Startup => {
             let v = kitbag_core::startup::list()?;
             if j {
@@ -418,6 +467,14 @@ fn network(cmd: NetCmd, j: bool) -> Result<(), String> {
                 println!("{:>2}  {:<40} {}", h.number, h.addr.as_deref().unwrap_or("(no answer)"), rtts.join("  "));
             }
             println!("\n{}", r.summary);
+            Ok(())
+        }
+        NetCmd::Ip => {
+            let r = kitbag_core::publicip::lookup()?;
+            if j {
+                return json(&r);
+            }
+            println!("{}\n{} {}\n{}, {}, {}", r.ip, r.isp, r.asn, r.city, r.region, r.country);
             Ok(())
         }
         NetCmd::Wifi => {

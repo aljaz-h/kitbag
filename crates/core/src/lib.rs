@@ -1,16 +1,20 @@
 //! Core logic for Kitbag. No UI code lives here, so the GUI and CLI
 //! (and any future frontend) share exactly the same tools.
 
+pub mod battery;
 pub mod disk;
 pub mod eventlog;
 pub mod files;
+pub mod hardware;
 pub mod media;
 pub mod listen;
 pub mod net;
 pub mod password;
 pub mod platform;
+pub mod publicip;
 pub mod repair;
 pub mod report;
+pub mod services;
 pub mod smart;
 pub mod startup;
 pub mod subnet;
