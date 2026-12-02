@@ -623,7 +623,7 @@ fn fix(cmd: FixCmd, j: bool) -> Result<(), String> {
                 return json(&list.iter().map(|s| serde_json::json!({"id": s.id, "name": s.name, "file": s.file, "admin": s.admin})).collect::<Vec<_>>());
             }
             if list.is_empty() {
-                println!("No scripts listed. Put a fixes.json next to kb (see docs/IT-ADMIN.md).");
+                println!("No scripts listed. Put a fixes.json and the scripts in a folder named fixes next to kb (see docs/IT-ADMIN.md).");
             }
             for s in list {
                 println!("{:<18} {}{}\n{:<18} {}", s.id, s.name, if s.admin { "  [admin]" } else { "" }, "", s.description);

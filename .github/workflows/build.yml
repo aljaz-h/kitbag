@@ -137,15 +137,16 @@ jobs:
           Need ($s -match 'WHAT WE CHECKED') "the customer summary is built"
 
           # Vetted scripts: runs when the hash matches, refuses after the file is edited.
-          $t = Join-Path $env:RUNNER_TEMP 'kbfix'
+          $root = Join-Path $env:RUNNER_TEMP 'kbfix'
+          $t = Join-Path $root 'fixes'
           New-Item -ItemType Directory -Force $t | Out-Null
-          Copy-Item $kb (Join-Path $t 'kb.exe')
+          Copy-Item $kb (Join-Path $root 'kb.exe')
           Set-Content (Join-Path $t 'hello.ps1') "Write-Output 'kitbag-script-ran'"
           $h = (& $kb fix hash (Join-Path $t 'hello.ps1')).Trim()
           Need ($h -match '^[0-9a-f]{64}$') "fix hash prints a SHA-256"
           $json = @{ schema = 1; fixes = @(@{ id = 'hello'; name = 'Hello'; description = 'test'; file = 'hello.ps1'; sha256 = $h; admin = $false }) } | ConvertTo-Json -Depth 5
           Set-Content (Join-Path $t 'fixes.json') $json
-          $kt = Join-Path $t 'kb.exe'
+          $kt = Join-Path $root 'kb.exe'
           Need ((& $kt fix scripts) -match 'hello') "the approved script is listed"
           $out = (& $kt fix script hello --yes 2>&1) -join "`n"
           Need ($out -match 'kitbag-script-ran') "an approved script runs"

@@ -667,7 +667,7 @@ impl App {
         }
         let (list, err) = self.scripts.clone().unwrap_or_default();
         theme::card(ui, |ui| {
-            ui.label(theme::muted("PowerShell scripts listed in fixes.json (next to Kitbag, or in the ProgramData Kitbag folder when installed). A script runs only if its SHA-256 matches the one in the list, which catches accidental edits and corrupted copies. It is not code signing: whoever can edit the list can approve any script, so keep the folder write-protected. Every run is written to the audit log."));
+            ui.label(theme::muted("PowerShell scripts listed in fixes.json inside a folder named fixes (next to Kitbag, or under the ProgramData Kitbag folder when installed). A script runs only if its SHA-256 matches the one in the list, which catches accidental edits and corrupted copies. It is not code signing: whoever can edit the list can approve any script, so keep the folder write-protected. Every run is written to the audit log."));
             if let Some(e) = &err {
                 ui.label(theme::warn_text(e.clone()));
             }

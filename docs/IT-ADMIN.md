@@ -96,7 +96,7 @@ Kitbag keeps, per PC, notes, drive and battery readings and before/after snapsho
 
 ## Approved scripts
 
-Put a `fixes.json` next to `kitbag.exe`/`kb.exe` (or in `%ProgramData%\Kitbag` for installed copies) to add your own PowerShell fixes to **Fix it**:
+Put a `fixes.json` and the scripts in a folder named `fixes` next to `kitbag.exe`/`kb.exe` (or in `%ProgramData%\Kitbag\fixes` for installed copies) to add your own PowerShell fixes to **Fix it**:
 
 ```json
 { "schema": 1, "fixes": [
@@ -104,7 +104,7 @@ Put a `fixes.json` next to `kitbag.exe`/`kb.exe` (or in `%ProgramData%\Kitbag` f
     "file": "clear-teams.ps1", "sha256": "<output of: kb fix hash clear-teams.ps1>", "admin": false } ] }
 ```
 
-`file` must be a plain `.ps1` name beside the list (no folders; links are refused). A script runs only if its SHA-256 matches the list, in the window (`Fix it`) or with `kb fix script <id>`; every run is audited, and read-only mode blocks it. **The hash catches accidental edits and corrupted copies. It is not code signing:** anyone who can edit `fixes.json` can approve any script, so keep that folder write-protected for ordinary users.
+`file` must be a plain `.ps1` name in the same `fixes` folder (no folders; links are refused). A script runs only if its SHA-256 matches the list, in the window (`Fix it`) or with `kb fix script <id>`; every run is audited, and read-only mode blocks it. **The hash catches accidental edits and corrupted copies. It is not code signing:** anyone who can edit `fixes.json` can approve any script, so keep that folder write-protected for ordinary users.
 
 ## When a page is empty: the self-check
 

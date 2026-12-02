@@ -29,7 +29,8 @@ fn word(h: Health) -> &'static str {
 pub fn friendly_action(action: &str, detail: &str) -> String {
     let d = detail.trim();
     match action {
-        "repair" => format!("Ran a fix: {d}"),
+        "fix" | "repair" => format!("Ran a fix: {d}"),
+        "launch" => format!("Opened a tool: {d}"),
         "cleanup" => format!("Cleaned up: {d}"),
         "script" => format!("Ran a maintenance script: {d}"),
         "memory-diagnostic" => "Started a memory test".to_string(),
@@ -45,7 +46,7 @@ pub fn relevant_actions(entries: &[Entry], now: u64, window: u64) -> Vec<&Entry>
         .iter()
         .filter(|e| {
             e.unix + window >= now
-                && !matches!(e.action.as_str(), "blocked" | "note" | "snapshot")
+                && matches!(e.action.as_str(), "fix" | "repair" | "cleanup" | "script" | "memory-diagnostic" | "launch")
                 && !e.result.to_lowercase().starts_with("refused")
                 && !e.result.to_lowercase().starts_with("failed")
         })
