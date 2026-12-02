@@ -15,7 +15,11 @@ search box). The CLI uses the same groups as subcommands.
 | Home | Health dashboard, low-space warnings, quick actions | |
 | System | System overview | `kb sys info` |
 | | Top memory users, disk I/O per process | `kb sys procs`, `kb sys io` |
+| | Startup programs (Windows) | `kb sys startup` |
+| | Event log errors, grouped and explained (Windows) | `kb sys events --days 7` |
 | Network | Network doctor (IP -> DNS -> HTTPS + diagnosis) | `kb net doctor` |
+| | Listening ports and the program behind each (Windows) | `kb net listen` |
+| | Wi-Fi diagnostics: signal, channel, crowding (Windows) | `kb net wifi` |
 | | Traceroute (where traffic stops) | `kb net trace example.com` |
 | | DNS lookup | `kb net dns example.com` |
 | | Port scanner | `kb net port host 80,443,8000-8010` |
@@ -37,6 +41,7 @@ search box). The CLI uses the same groups as subcommands.
 | Utilities | File hash (SHA-256 + MD5; drop a file on the window) | `kb util hash file` |
 | | IPv4 subnet calculator | `kb util subnet 192.168.1.10/24` |
 | | Password generator | `kb util pass -l 20` |
+| Fix it | One-click fixes: flush DNS, reset Winsock/TCP-IP, restart Explorer, clear print queue, sfc, DISM (Windows, confirms first, most need admin) | `kb fix list`, `kb fix run flush-dns` |
 | Reports | Ticket report (system + volumes + network) | `kb report -o report.txt` |
 
 ## Build (on Windows)

@@ -193,3 +193,38 @@ mod tests {
         assert!(parse_physical_disks("not json").is_err());
     }
 }
+
+/// Run a PowerShell snippet and return its text output. Windows only.
+pub fn powershell(script: &str) -> Result<String, String> {
+    #[cfg(windows)]
+    {
+        run_capture("powershell", &["-NoProfile", "-NonInteractive", "-Command", script])
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = script;
+        Err("This tool uses Windows features and is only available on Windows.".into())
+    }
+}
+
+/// PowerShell's `ConvertTo-Json` gives a bare object for one item, an array for many and
+/// nothing for none; normalise all three to a list.
+pub fn json_items(text: &str) -> Result<Vec<serde_json::Value>, String> {
+    let t = text.trim().trim_start_matches('\u{feff}');
+    if t.is_empty() {
+        return Ok(vec![]);
+    }
+    match serde_json::from_str::<serde_json::Value>(t).map_err(|e| format!("could not read the result: {e}"))? {
+        serde_json::Value::Array(a) => Ok(a),
+        serde_json::Value::Null => Ok(vec![]),
+        other => Ok(vec![other]),
+    }
+}
+
+pub(crate) fn jstr(v: &serde_json::Value, k: &str) -> String {
+    match v.get(k) {
+        Some(serde_json::Value::String(s)) => s.clone(),
+        Some(serde_json::Value::Null) | None => String::new(),
+        Some(o) => o.to_string(),
+    }
+}

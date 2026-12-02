@@ -8,6 +8,7 @@ mod ui_home;
 mod ui_net;
 mod ui_sys;
 mod ui_util;
+mod ui_win;
 
 use eframe::egui::{self, RichText};
 use kitbag_core::disk::{self, CleanupStats, CleanupTarget, DirNode, DupGroup, FoundFile, Progress, ReadScanReport, SpeedResult, VolumeInfo};
@@ -37,6 +38,11 @@ enum Msg {
     Large(Vec<FoundFile>),
     Dupes(Vec<DupGroup>),
     Empty(Vec<String>),
+    Startup(Result<Vec<kitbag_core::startup::StartupItem>, String>),
+    Events(Result<Vec<kitbag_core::eventlog::EventItem>, String>),
+    Wifi(Result<kitbag_core::wifi::WifiReport, String>),
+    Listen(Result<Vec<kitbag_core::listen::Listener>, String>),
+    Repaired(Result<kitbag_core::repair::RepairResult, String>),
     Smart(Result<Vec<kitbag_core::smart::SmartDisk>, String>),
     Similar(kitbag_core::media::SimilarReport),
     Bad(Vec<kitbag_core::media::BadFile>),
@@ -98,6 +104,14 @@ struct App {
     cleanup_confirm: bool,
     cleanup_result: Option<CleanupStats>,
     empty_dirs: Option<Vec<String>>,
+    startup: Option<Result<Vec<kitbag_core::startup::StartupItem>, String>>,
+    events: Option<Result<Vec<kitbag_core::eventlog::EventItem>, String>>,
+    events_days: u32,
+    wifi: Option<Result<kitbag_core::wifi::WifiReport, String>>,
+    listen: Option<Result<Vec<kitbag_core::listen::Listener>, String>>,
+    repair_confirm: Option<&'static str>,
+    repair_result: Option<Result<kitbag_core::repair::RepairResult, String>>,
+    is_admin: bool,
     smart: Option<Result<Vec<kitbag_core::smart::SmartDisk>, String>>,
     similar: Option<kitbag_core::media::SimilarReport>,
     similar_dist: u32,
@@ -187,6 +201,14 @@ impl App {
             cleanup_confirm: false,
             cleanup_result: None,
             empty_dirs: None,
+            startup: None,
+            events: None,
+            events_days: 7,
+            wifi: None,
+            listen: None,
+            repair_confirm: None,
+            repair_result: None,
+            is_admin: kitbag_core::repair::is_admin(),
             smart: None,
             similar: None,
             similar_dist: 5,
@@ -282,6 +304,11 @@ impl App {
                 Msg::Large(l) => self.large = Some(l),
                 Msg::Dupes(d) => self.dupes = Some(d),
                 Msg::Empty(e) => self.empty_dirs = Some(e),
+                Msg::Startup(r) => self.startup = Some(r),
+                Msg::Events(r) => self.events = Some(r),
+                Msg::Wifi(r) => self.wifi = Some(r),
+                Msg::Listen(r) => self.listen = Some(r),
+                Msg::Repaired(r) => self.repair_result = Some(r),
                 Msg::Smart(r) => self.smart = Some(r),
                 Msg::Similar(r) => self.similar = Some(r),
                 Msg::Bad(b) => self.bad_files = Some(b),
@@ -418,6 +445,11 @@ impl eframe::App for App {
                         Page::NetShares => self.ui_net_shares(ui, ctx),
                         Page::DiskVolumes => self.ui_disk_volumes(ui, ctx),
                         Page::DiskSmart => self.ui_disk_smart(ui, ctx),
+                        Page::SysStartup => self.ui_sys_startup(ui, ctx),
+                        Page::SysEvents => self.ui_sys_events(ui, ctx),
+                        Page::NetListen => self.ui_net_listen(ui, ctx),
+                        Page::NetWifi => self.ui_net_wifi(ui, ctx),
+                        Page::FixIt => self.ui_fixit(ui, ctx),
                         Page::DiskSpace => self.ui_disk_space(ui, ctx),
                         Page::DiskLarge => self.ui_disk_large(ui, ctx),
                         Page::DiskDupes => self.ui_disk_dupes(ui, ctx),
@@ -438,6 +470,7 @@ impl eframe::App for App {
             });
 
         self.cleanup_confirm_window(ctx);
+        self.repair_confirm_window(ctx);
     }
 }
 

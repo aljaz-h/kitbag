@@ -39,11 +39,29 @@ enum Cmd {
         #[command(subcommand)]
         cmd: UtilCmd,
     },
+    /// One-click fixes for common Windows problems
+    Fix {
+        #[command(subcommand)]
+        cmd: FixCmd,
+    },
     /// Full report (system + volumes + network) as text or JSON
     Report {
         /// Write to this file instead of stdout
         #[arg(short, long)]
         out: Option<PathBuf>,
+    },
+}
+
+#[derive(Subcommand)]
+enum FixCmd {
+    /// Show the available fixes
+    List,
+    /// Run one fix, e.g. `kb fix run flush-dns`
+    Run {
+        id: String,
+        /// Do not ask for confirmation
+        #[arg(short, long)]
+        yes: bool,
     },
 }
 
@@ -55,6 +73,13 @@ enum SysCmd {
     Procs {
         #[arg(short, long, default_value_t = 10)]
         limit: usize,
+    },
+    /// Programs that start with Windows
+    Startup,
+    /// Recent crashes and errors from the Windows event logs
+    Events {
+        #[arg(short, long, default_value_t = 7)]
+        days: u32,
     },
     /// Processes using the disk right now (samples for a few seconds)
     Io {
@@ -78,6 +103,10 @@ enum NetCmd {
         #[arg(short, long, default_value_t = 30)]
         max_hops: u32,
     },
+    /// Wi-Fi signal, channel and advice (Windows)
+    Wifi,
+    /// Which program listens on which TCP port (Windows)
+    Listen,
     /// Test TCP ports, e.g. `kb net port example.com 80,443,8000-8010`
     Port {
         host: String,
@@ -218,6 +247,7 @@ fn run(cli: Cli) -> Result<(), String> {
         Cmd::Net { cmd } => network(cmd, j),
         Cmd::Disk { cmd } => disk_cmd(cmd, j),
         Cmd::Util { cmd } => util(cmd, j),
+        Cmd::Fix { cmd } => fix(cmd, j),
         Cmd::Report { out } => {
             let r = report::build();
             let text = if j { r.to_json() } else { r.to_text() };
@@ -233,8 +263,87 @@ fn run(cli: Cli) -> Result<(), String> {
     }
 }
 
+fn fix(cmd: FixCmd, j: bool) -> Result<(), String> {
+    use kitbag_core::repair;
+    match cmd {
+        FixCmd::List => {
+            let all = repair::all();
+            if j {
+                return json(&all);
+            }
+            for r in &all {
+                let mut tags = Vec::new();
+                if r.needs_admin {
+                    tags.push("admin");
+                }
+                if r.needs_reboot {
+                    tags.push("restart");
+                }
+                if r.slow {
+                    tags.push("slow");
+                }
+                println!("{:<18} {}  [{}]\n{:<18} {}", r.id, r.title, tags.join(", "), "", r.description);
+            }
+            Ok(())
+        }
+        FixCmd::Run { id, yes } => {
+            let r = repair::all().into_iter().find(|r| r.id == id).ok_or_else(|| format!("unknown fix '{id}' (see `kb fix list`)"))?;
+            if !yes {
+                println!("{}\n{}", r.title, r.description);
+                if r.needs_reboot {
+                    println!("A restart is needed afterwards.");
+                }
+                print!("Type YES to run it: ");
+                std::io::Write::flush(&mut std::io::stdout()).ok();
+                let mut line = String::new();
+                std::io::stdin().read_line(&mut line).map_err(|e| e.to_string())?;
+                if line.trim() != "YES" {
+                    println!("Cancelled.");
+                    return Ok(());
+                }
+            }
+            let res = repair::run(&id)?;
+            if j {
+                return json(&res);
+            }
+            println!("{}", res.output);
+            if res.ok {
+                Ok(())
+            } else {
+                Err("finished with errors (many fixes need an administrator prompt)".into())
+            }
+        }
+    }
+}
+
 fn sys(cmd: SysCmd, j: bool) -> Result<(), String> {
     match cmd {
+        SysCmd::Startup => {
+            let v = kitbag_core::startup::list()?;
+            if j {
+                return json(&v);
+            }
+            for i in &v {
+                println!("{}{}  [{}]\n    {}", i.name, if i.target_missing { "  (program missing)" } else { "" }, i.scope, i.command);
+            }
+            println!("{} entries", v.len());
+            Ok(())
+        }
+        SysCmd::Events { days } => {
+            let items = kitbag_core::eventlog::recent_errors(days)?;
+            let g = kitbag_core::eventlog::group_events(&items);
+            if j {
+                return json(&g);
+            }
+            for x in &g {
+                println!("{:>4}x  {} (ID {})  latest {}", x.count, x.provider, x.id, x.latest.replace('T', " "));
+                if let Some(e) = &x.explanation {
+                    println!("       {e}");
+                }
+            }
+            println!("{} events in {} groups over {} day(s)", items.len(), g.len(), days);
+            Ok(())
+        }
         SysCmd::Info => {
             let s = system::summary();
             if j {
@@ -309,6 +418,41 @@ fn network(cmd: NetCmd, j: bool) -> Result<(), String> {
                 println!("{:>2}  {:<40} {}", h.number, h.addr.as_deref().unwrap_or("(no answer)"), rtts.join("  "));
             }
             println!("\n{}", r.summary);
+            Ok(())
+        }
+        NetCmd::Wifi => {
+            let r = kitbag_core::wifi::diagnose()?;
+            if j {
+                return json(&r);
+            }
+            let s = &r.status;
+            if s.connected {
+                println!("{}  signal {}%  channel {}  {}", s.ssid, s.signal_percent.unwrap_or(0), s.channel.unwrap_or(0), s.radio_type);
+            }
+            for a in &r.advice {
+                println!("- {a}");
+            }
+            println!("\nNearby:");
+            for n in &r.nearby {
+                println!("  {:<28} ch {:>3}  {}%", n.ssid, n.channel.unwrap_or(0), n.signal_percent.unwrap_or(0));
+            }
+            Ok(())
+        }
+        NetCmd::Listen => {
+            let v = kitbag_core::listen::listeners()?;
+            if j {
+                return json(&v);
+            }
+            for l in &v {
+                println!(
+                    "{:>5}  {:<22} {:<8} {}  {}",
+                    l.port,
+                    format!("{} ({})", l.process, l.pid),
+                    if l.exposed { "network" } else { "this PC" },
+                    l.address,
+                    l.note.clone().unwrap_or_default()
+                );
+            }
             Ok(())
         }
         NetCmd::Dns { host } => {

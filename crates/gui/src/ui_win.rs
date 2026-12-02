@@ -1,0 +1,268 @@
+//! Windows troubleshooting pages: startup programs, event log, Wi-Fi, listening ports, fixes.
+
+use crate::{theme, App, Msg};
+use eframe::egui::{self, RichText};
+use kitbag_core::repair;
+
+fn note(ui: &mut egui::Ui, text: &str) {
+    theme::card(ui, |ui| {
+        ui.label(theme::muted(text));
+    });
+}
+
+fn error_card(ui: &mut egui::Ui, e: &str) {
+    theme::card(ui, |ui| {
+        ui.label(theme::warn_text(e));
+    });
+}
+
+impl App {
+    pub(crate) fn ui_sys_startup(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+        if self.run_button(ui, "List startup programs") {
+            self.spawn(ctx, "Reading startup programs", |_| Msg::Startup(kitbag_core::startup::list()));
+        }
+        ui.label(theme::muted("To turn one off, use Task Manager > Startup apps. Kitbag only shows the list."));
+        match &self.startup {
+            Some(Err(e)) => error_card(ui, e),
+            Some(Ok(v)) if v.is_empty() => note(ui, "No startup entries found."),
+            Some(Ok(v)) => {
+                let missing = v.iter().filter(|i| i.target_missing).count();
+                ui.label(theme::muted(format!("{} entries, {} with a missing program (safe to remove)", v.len(), missing)));
+                for i in v {
+                    theme::card(ui, |ui| {
+                        ui.horizontal(|ui| {
+                            ui.label(RichText::new(&i.name).strong());
+                            ui.label(theme::muted(&i.scope));
+                            if i.target_missing {
+                                ui.label(theme::warn_text("program missing"));
+                            }
+                        });
+                        ui.monospace(&i.command);
+                        ui.label(theme::muted(&i.location));
+                    });
+                }
+            }
+            None => {}
+        }
+    }
+
+    pub(crate) fn ui_sys_events(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+        theme::card(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.label(theme::muted("Look back"));
+                ui.add(egui::Slider::new(&mut self.events_days, 1..=30).suffix(" days"));
+                if self.run_button(ui, "Read event log") {
+                    let d = self.events_days;
+                    self.spawn(ctx, "Reading event log", move |_| Msg::Events(kitbag_core::eventlog::recent_errors(d)));
+                }
+            });
+            ui.label(theme::muted("Critical and error events from System and Application, up to 500."));
+        });
+        match &self.events {
+            Some(Err(e)) => error_card(ui, e),
+            Some(Ok(items)) if items.is_empty() => note(ui, "No critical or error events in that period."),
+            Some(Ok(items)) => {
+                let groups = kitbag_core::eventlog::group_events(items);
+                ui.label(theme::muted(format!("{} events in {} groups", items.len(), groups.len())));
+                for g in &groups {
+                    theme::card(ui, |ui| {
+                        ui.horizontal(|ui| {
+                            let col = if g.level == "Critical" { theme::BAD } else { theme::WARN };
+                            ui.label(RichText::new(format!("{}x", g.count)).strong().color(col));
+                            ui.label(RichText::new(&g.provider).strong());
+                            ui.label(theme::muted(format!("ID {}  |  latest {}", g.id, g.latest.replace('T', " "))));
+                        });
+                        if let Some(x) = &g.explanation {
+                            ui.label(x);
+                        }
+                        if !g.sample.is_empty() {
+                            ui.label(theme::muted(&g.sample));
+                        }
+                    });
+                }
+            }
+            None => {}
+        }
+    }
+
+    pub(crate) fn ui_net_wifi(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+        if self.run_button(ui, "Check Wi-Fi") {
+            self.spawn(ctx, "Checking Wi-Fi", |_| Msg::Wifi(kitbag_core::wifi::diagnose()));
+        }
+        match &self.wifi {
+            Some(Err(e)) => error_card(ui, e),
+            Some(Ok(r)) => {
+                theme::card(ui, |ui| {
+                    for a in &r.advice {
+                        ui.label(RichText::new(a).strong());
+                    }
+                });
+                let s = &r.status;
+                if s.connected {
+                    theme::card(ui, |ui| {
+                        egui::Grid::new("wifistatus").num_columns(2).spacing([18.0, 4.0]).show(ui, |ui| {
+                            let mut row = |k: &str, v: String| {
+                                ui.label(theme::muted(k));
+                                ui.label(v);
+                                ui.end_row();
+                            };
+                            row("Network", s.ssid.clone());
+                            row("Signal", s.signal_percent.map(|x| format!("{x}%")).unwrap_or("-".into()));
+                            row("Channel", s.channel.map(|x| x.to_string()).unwrap_or("-".into()));
+                            if !s.band.is_empty() {
+                                row("Band", s.band.clone());
+                            }
+                            row("Standard", s.radio_type.clone());
+                            row("Speed (down / up)", format!("{} / {} Mbps", s.rx_mbps.map(|x| format!("{x:.0}")).unwrap_or("-".into()), s.tx_mbps.map(|x| format!("{x:.0}")).unwrap_or("-".into())));
+                        });
+                    });
+                }
+                theme::section(ui, "Nearby access points");
+                theme::card(ui, |ui| {
+                    egui::Grid::new("wifinear").num_columns(3).spacing([18.0, 4.0]).striped(true).show(ui, |ui| {
+                        ui.label(theme::muted("Network"));
+                        ui.label(theme::muted("Channel"));
+                        ui.label(theme::muted("Signal"));
+                        ui.end_row();
+                        for n in &r.nearby {
+                            ui.label(if n.ssid.is_empty() { "(hidden)" } else { &n.ssid });
+                            ui.label(n.channel.map(|c| c.to_string()).unwrap_or("-".into()));
+                            ui.label(n.signal_percent.map(|c| format!("{c}%")).unwrap_or("-".into()));
+                            ui.end_row();
+                        }
+                    });
+                });
+            }
+            None => {}
+        }
+    }
+
+    pub(crate) fn ui_net_listen(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+        if self.run_button(ui, "List listening ports") {
+            self.spawn(ctx, "Reading listening ports", |_| Msg::Listen(kitbag_core::listen::listeners()));
+        }
+        ui.label(theme::muted("\"Network\" means other computers can reach it; \"This PC\" means only local programs can."));
+        match &self.listen {
+            Some(Err(e)) => error_card(ui, e),
+            Some(Ok(v)) if v.is_empty() => note(ui, "Nothing is listening."),
+            Some(Ok(v)) => {
+                theme::card(ui, |ui| {
+                    egui::Grid::new("listengrid").num_columns(5).spacing([18.0, 4.0]).striped(true).show(ui, |ui| {
+                        for h in ["Port", "Program", "Reachable from", "Address", "Note"] {
+                            ui.label(theme::muted(h));
+                        }
+                        ui.end_row();
+                        for l in v {
+                            ui.monospace(l.port.to_string());
+                            ui.label(format!("{} ({})", l.process, l.pid));
+                            if l.exposed {
+                                ui.label(theme::warn_text("Network"));
+                            } else {
+                                ui.label(theme::muted("This PC"));
+                            }
+                            ui.monospace(&l.address);
+                            ui.label(l.note.clone().unwrap_or_default());
+                            ui.end_row();
+                        }
+                    });
+                });
+            }
+            None => {}
+        }
+    }
+
+    pub(crate) fn ui_fixit(&mut self, ui: &mut egui::Ui, _ctx: &egui::Context) {
+        if !self.is_admin {
+            theme::card(ui, |ui| {
+                ui.label(theme::warn_text(
+                    "Kitbag is not running as administrator. Fixes marked \"admin\" will fail until you restart it with Run as administrator.",
+                ));
+            });
+        }
+        for r in repair::all() {
+            theme::card(ui, |ui| {
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new(r.title).strong());
+                    if r.needs_admin {
+                        ui.label(theme::muted("admin"));
+                    }
+                    if r.needs_reboot {
+                        ui.label(theme::muted("restart needed"));
+                    }
+                    if r.slow {
+                        ui.label(theme::muted("slow"));
+                    }
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if ui.add_enabled(!self.busy, egui::Button::new(format!("{}  Run...", egui_phosphor::regular::PLAY))).clicked() {
+                            self.repair_confirm = Some(r.id);
+                        }
+                    });
+                });
+                ui.label(theme::muted(r.description));
+            });
+        }
+        match &self.repair_result {
+            Some(Err(e)) => error_card(ui, e),
+            Some(Ok(res)) => {
+                theme::section(ui, "Last result");
+                theme::card(ui, |ui| {
+                    if res.ok {
+                        ui.label(theme::ok_text("Finished successfully."));
+                    } else {
+                        ui.label(theme::bad_text("Finished with errors. Details below; many fixes need administrator rights."));
+                    }
+                    egui::ScrollArea::vertical().max_height(260.0).show(ui, |ui| {
+                        ui.monospace(&res.output);
+                    });
+                });
+            }
+            None => {}
+        }
+    }
+
+    pub(crate) fn repair_confirm_window(&mut self, ctx: &egui::Context) {
+        let Some(id) = self.repair_confirm else { return };
+        let Some(r) = repair::all().into_iter().find(|r| r.id == id) else {
+            self.repair_confirm = None;
+            return;
+        };
+        let mut run = false;
+        let mut close = false;
+        egui::Window::new("Run this fix?")
+            .collapsible(false)
+            .resizable(false)
+            .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
+            .show(ctx, |ui| {
+                ui.set_max_width(420.0);
+                ui.label(RichText::new(r.title).strong());
+                ui.label(r.description);
+                if r.needs_reboot {
+                    ui.label(theme::warn_text("A restart is needed afterwards for this to take effect."));
+                }
+                if r.slow {
+                    ui.label(theme::muted("This can take many minutes. Kitbag stays usable but cannot cancel it once started."));
+                }
+                if r.needs_admin && !self.is_admin {
+                    ui.label(theme::warn_text("Not running as administrator: this will probably fail."));
+                }
+                ui.add_space(8.0);
+                ui.horizontal(|ui| {
+                    if ui.button(RichText::new("Run fix").strong()).clicked() {
+                        run = true;
+                    }
+                    if ui.button(format!("{}  Cancel", egui_phosphor::regular::X)).clicked() {
+                        close = true;
+                    }
+                });
+            });
+        if run {
+            self.repair_confirm = None;
+            self.repair_result = None;
+            self.spawn(ctx, "Running fix", move |_| Msg::Repaired(repair::run(id)));
+        }
+        if close {
+            self.repair_confirm = None;
+        }
+    }
+}
+
