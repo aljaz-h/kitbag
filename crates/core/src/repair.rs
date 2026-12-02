@@ -90,8 +90,10 @@ pub fn is_admin() -> bool {
 
 pub fn run(id: &str) -> Result<RepairResult, String> {
     let list = steps(id).ok_or_else(|| format!("unknown fix: {id}"))?;
+    crate::policy::require_changes_allowed(&format!("fix: {id}"))?;
     #[cfg(windows)]
     {
+        crate::audit::record("fix", id, "started");
         let mut ok = true;
         let mut output = String::new();
         for (prog, args) in list {
@@ -99,6 +101,7 @@ pub fn run(id: &str) -> Result<RepairResult, String> {
             ok &= good;
             output.push_str(&format!("> {} {}\n{}\n", prog, args.join(" "), text.trim()));
         }
+        crate::audit::record("fix", id, if ok { "ok" } else { "failed" });
         Ok(RepairResult { id: id.to_string(), ok, output })
     }
     #[cfg(not(windows))]

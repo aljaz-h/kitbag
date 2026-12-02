@@ -246,3 +246,156 @@ pub(crate) fn jstr(v: &serde_json::Value, k: &str) -> String {
         Some(o) => o.to_string(),
     }
 }
+
+// ---------------------------------------------------------------- install mode and folders
+
+/// The folder the program runs from.
+pub fn exe_dir() -> Option<std::path::PathBuf> {
+    std::env::current_exe().ok().and_then(|p| p.parent().map(Path::to_path_buf))
+}
+
+/// True when installed by the MSI (it drops a `kitbag.installed` marker beside the program).
+/// An installed copy lives in Program Files, so its data goes to the user profile instead
+/// of beside the exe; otherwise elevated and normal runs would write to different places.
+pub fn installed() -> bool {
+    exe_dir().map(|d| d.join("kitbag.installed").exists()).unwrap_or(false)
+}
+
+/// Per-user data folder: `%LOCALAPPDATA%\Kitbag` (or `~/.local/share/kitbag`).
+pub fn user_data_dir() -> std::path::PathBuf {
+    #[cfg(windows)]
+    {
+        if let Ok(a) = std::env::var("LOCALAPPDATA") {
+            return std::path::PathBuf::from(a).join("Kitbag");
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        if let Ok(h) = std::env::var("HOME") {
+            return std::path::PathBuf::from(h).join(".local").join("share").join("kitbag");
+        }
+    }
+    std::env::temp_dir().join("kitbag")
+}
+
+/// Machine-wide data folder: `%ProgramData%\Kitbag`.
+pub fn program_data_dir() -> std::path::PathBuf {
+    #[cfg(windows)]
+    {
+        if let Ok(a) = std::env::var("ProgramData") {
+            return std::path::PathBuf::from(a).join("Kitbag");
+        }
+    }
+    user_data_dir()
+}
+
+/// The first of `candidates` that can be created and written to.
+pub fn first_writable(candidates: &[std::path::PathBuf]) -> Option<std::path::PathBuf> {
+    for c in candidates {
+        if std::fs::create_dir_all(c).is_ok() {
+            let probe = c.join(".write-test");
+            if std::fs::write(&probe, b"").is_ok() {
+                let _ = std::fs::remove_file(&probe);
+                return Some(c.clone());
+            }
+        }
+    }
+    None
+}
+
+// ---------------------------------------------------------------- registry (read only)
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum RegValue {
+    Dword(u32),
+    Text(String),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Hive {
+    LocalMachine,
+    CurrentUser,
+}
+
+/// Read one registry value. `None` on other systems, or when it does not exist.
+pub fn reg_value(hive: Hive, key: &str, name: &str) -> Option<RegValue> {
+    #[cfg(windows)]
+    {
+        winreg::get(hive, key, name)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (hive, key, name);
+        None
+    }
+}
+
+#[cfg(windows)]
+mod winreg {
+    use super::{Hive, RegValue};
+    use std::ffi::c_void;
+
+    #[link(name = "advapi32")]
+    extern "system" {
+        fn RegGetValueW(hkey: isize, subkey: *const u16, value: *const u16, flags: u32, ty: *mut u32, data: *mut c_void, size: *mut u32) -> i32;
+    }
+
+    fn wide(s: &str) -> Vec<u16> {
+        s.encode_utf16().chain(std::iter::once(0)).collect()
+    }
+
+    pub fn get(hive: Hive, key: &str, name: &str) -> Option<RegValue> {
+        let root: isize = match hive {
+            Hive::LocalMachine => 0x8000_0002u32 as i32 as isize,
+            Hive::CurrentUser => 0x8000_0001u32 as i32 as isize,
+        };
+        let (k, n) = (wide(key), wide(name));
+        // REG_SZ | REG_EXPAND_SZ | REG_DWORD; 64-bit view so the answer does not depend on how we were built.
+        let flags: u32 = 0x2 | 0x4 | 0x10 | 0x0001_0000; // RRF_SUBKEY_WOW6464KEY
+        let mut ty: u32 = 0;
+        let mut size: u32 = 0;
+        unsafe {
+            if RegGetValueW(root, k.as_ptr(), n.as_ptr(), flags, &mut ty, std::ptr::null_mut(), &mut size) != 0 {
+                return None;
+            }
+            let mut buf = vec![0u8; size as usize + 2];
+            let mut size2 = size;
+            if RegGetValueW(root, k.as_ptr(), n.as_ptr(), flags, &mut ty, buf.as_mut_ptr() as *mut c_void, &mut size2) != 0 {
+                return None;
+            }
+            if ty == 4 {
+                let v = u32::from_le_bytes([buf[0], buf[1], buf[2], buf[3]]);
+                return Some(RegValue::Dword(v));
+            }
+            let units: Vec<u16> = buf[..size2 as usize].chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).take_while(|u| *u != 0).collect();
+            Some(RegValue::Text(String::from_utf16_lossy(&units)))
+        }
+    }
+}
+
+/// Start this program again with administrator rights (shows the Windows UAC prompt).
+/// `Ok` means the new copy was started; the caller should then close this one.
+pub fn restart_elevated() -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        use std::ffi::c_void;
+        #[link(name = "shell32")]
+        extern "system" {
+            fn ShellExecuteW(hwnd: *mut c_void, verb: *const u16, file: *const u16, params: *const u16, dir: *const u16, show: i32) -> isize;
+        }
+        let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+        let wide = |s: &str| -> Vec<u16> { s.encode_utf16().chain(std::iter::once(0)).collect() };
+        let verb = wide("runas");
+        let file = wide(&exe.display().to_string());
+        let r = unsafe { ShellExecuteW(std::ptr::null_mut(), verb.as_ptr(), file.as_ptr(), std::ptr::null(), std::ptr::null(), 1) };
+        if r > 32 {
+            Ok(())
+        } else {
+            Err("Windows did not start the elevated copy (the prompt was probably cancelled). Kitbag keeps running as it was.".into())
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        Err("Restarting with administrator rights is only available on Windows.".into())
+    }
+}

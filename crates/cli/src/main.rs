@@ -18,6 +18,17 @@ struct Cli {
 }
 
 #[derive(Subcommand)]
+enum AuditCmd {
+    /// Show the newest entries
+    Show {
+        #[arg(short, long, default_value_t = 20)]
+        count: usize,
+    },
+    /// Check that no entry was edited or removed
+    Verify,
+}
+
+#[derive(Subcommand)]
 enum Cmd {
     /// System information and processes
     Sys {
@@ -43,6 +54,27 @@ enum Cmd {
     Fix {
         #[command(subcommand)]
         cmd: FixCmd,
+    },
+    /// Check this PC against a security baseline (exit code 0 clean, 1 failures, 2 could not check everything)
+    Compliance {
+        /// Baseline file (JSON). Default: policy, then the built-in baseline
+        #[arg(long)]
+        baseline: Option<std::path::PathBuf>,
+        /// Only check that the baseline file is valid
+        #[arg(long)]
+        validate: bool,
+        /// Save a JSON copy named <computer>-<date>.json in this folder (for collecting from many PCs)
+        #[arg(long)]
+        out: Option<std::path::PathBuf>,
+    },
+    /// Can Kitbag do its job here? Administrator rights, PowerShell, folders, proxy, policy
+    Selfcheck,
+    /// Look for a newer version (reads one small file; never downloads or installs anything)
+    Update,
+    /// The audit log of changes made with Kitbag
+    Audit {
+        #[command(subcommand)]
+        cmd: AuditCmd,
     },
     /// Full health check: storage, memory, security, updates, battery, start-up, services, errors
     Health,
@@ -301,6 +333,85 @@ fn run(cli: Cli) -> Result<(), String> {
         Cmd::Disk { cmd } => disk_cmd(cmd, j),
         Cmd::Util { cmd } => util(cmd, j),
         Cmd::Fix { cmd } => fix(cmd, j),
+        Cmd::Compliance { baseline, validate, out } => {
+            if validate {
+                let (b, source) = kitbag_core::compliance::load_baseline(baseline.as_deref())?;
+                println!("Baseline {:?} from {source} is valid ({} rules).", b.name, b.rules.len());
+                return Ok(());
+            }
+            let r = kitbag_core::compliance::run(baseline.as_deref())?;
+            if let Some(dir) = &out {
+                std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+                let file = dir.join(r.file_name());
+                std::fs::write(&file, serde_json::to_string_pretty(&r).map_err(|e| e.to_string())?).map_err(|e| format!("{}: {e}", file.display()))?;
+                eprintln!("Saved {}", file.display());
+            }
+            if j {
+                json(&r)?;
+            } else {
+                print!("{}", r.to_text());
+            }
+            let code = r.exit_code();
+            if code != 0 {
+                std::process::exit(code as i32);
+            }
+            Ok(())
+        }
+        Cmd::Selfcheck => {
+            let r = kitbag_core::selfcheck::run();
+            if j {
+                return json(&r);
+            }
+            print!("{}", kitbag_core::selfcheck::to_text(&r));
+            Ok(())
+        }
+        Cmd::Update => {
+            let s = kitbag_core::update::check(env!("CARGO_PKG_VERSION"))?;
+            println!("{}", kitbag_core::update::summarise(&s));
+            if let kitbag_core::update::Status::Available(i) = &s {
+                if !i.page.is_empty() {
+                    println!("Release page: {}", i.page);
+                }
+                if !i.url.is_empty() {
+                    println!("Download:     {}", i.url);
+                }
+                if !i.sha256.is_empty() {
+                    println!("SHA-256:      {}", i.sha256);
+                }
+                if !i.notes.is_empty() {
+                    println!("\n{}", i.notes);
+                }
+            }
+            Ok(())
+        }
+        Cmd::Audit { cmd } => {
+            let path = kitbag_core::audit::audit_file();
+            match cmd {
+                AuditCmd::Show { count } => {
+                    let v = kitbag_core::audit::read_recent(&path, count);
+                    if j {
+                        return json(&v);
+                    }
+                    if v.is_empty() {
+                        println!("No entries yet ({}).", path.display());
+                    }
+                    for e in v {
+                        println!("#{:<4} {}  {}{}  {}: {} -> {}", e.seq, e.time, e.user, if e.elevated { " (admin)" } else { "" }, e.action, e.detail, e.result);
+                    }
+                    Ok(())
+                }
+                AuditCmd::Verify => {
+                    let v = kitbag_core::audit::verify_file(&path)?;
+                    match v.problem {
+                        None => {
+                            println!("{} entries, chain intact ({}).", v.entries, path.display());
+                            Ok(())
+                        }
+                        Some(p) => Err(format!("audit log {} has a problem after {} good entries: {p}", path.display(), v.entries)),
+                    }
+                }
+            }
+        }
         Cmd::Health => {
             let r = kitbag_core::healthreport::run();
             if j {

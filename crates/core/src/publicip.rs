@@ -38,14 +38,7 @@ pub fn parse_ipinfo(json: &str) -> Result<PublicIp, String> {
 }
 
 pub fn lookup() -> Result<PublicIp, String> {
-    let agent = ureq::AgentBuilder::new().timeout(Duration::from_secs(8)).build();
-    let body = agent
-        .get("https://ipinfo.io/json")
-        .set("Accept", "application/json")
-        .call()
-        .map_err(|e| format!("could not reach ipinfo.io: {e}"))?
-        .into_string()
-        .map_err(|e| format!("could not read the answer: {e}"))?;
+    let body = crate::http::get_text("https://ipinfo.io/json", Duration::from_secs(8)).map_err(|e| format!("could not reach ipinfo.io: {e}"))?;
     parse_ipinfo(&body)
 }
 

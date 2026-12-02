@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<policyDefinitions revision="1.0" schemaVersion="1.0" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns="http://schemas.microsoft.com/GroupPolicy/2006/07/PolicyDefinitions">
+  <policyNamespaces>
+    <target prefix="kitbag" namespace="Kitbag.Policies" />
+    <using prefix="windows" namespace="Microsoft.Policies.Windows" />
+  </policyNamespaces>
+  <resources minRequiredRevision="1.0" />
+  <categories>
+    <category name="Kitbag" displayName="$(string.Category)" />
+  </categories>
+  <policies>
+    <policy name="ReadOnlyMode" class="Both" displayName="$(string.ReadOnlyMode)" explainText="$(string.ReadOnlyMode_Help)" key="SOFTWARE\Policies\Kitbag" valueName="ReadOnlyMode">
+      <parentCategory ref="Kitbag" />
+      <supportedOn ref="windows:SUPPORTED_WindowsVista" />
+      <enabledValue><decimal value="1" /></enabledValue>
+      <disabledValue><decimal value="0" /></disabledValue>
+    </policy>
+    <policy name="DisableUpdateCheck" class="Both" displayName="$(string.DisableUpdateCheck)" explainText="$(string.DisableUpdateCheck_Help)" key="SOFTWARE\Policies\Kitbag" valueName="DisableUpdateCheck">
+      <parentCategory ref="Kitbag" />
+      <supportedOn ref="windows:SUPPORTED_WindowsVista" />
+      <enabledValue><decimal value="1" /></enabledValue>
+      <disabledValue><decimal value="0" /></disabledValue>
+    </policy>
+    <policy name="UpdateUrl" class="Both" displayName="$(string.UpdateUrl)" explainText="$(string.UpdateUrl_Help)" presentation="$(presentation.UpdateUrl)" key="SOFTWARE\Policies\Kitbag">
+      <parentCategory ref="Kitbag" />
+      <supportedOn ref="windows:SUPPORTED_WindowsVista" />
+      <elements>
+        <text id="UpdateUrl" valueName="UpdateUrl" />
+      </elements>
+    </policy>
+    <policy name="ProxyUrl" class="Both" displayName="$(string.ProxyUrl)" explainText="$(string.ProxyUrl_Help)" presentation="$(presentation.ProxyUrl)" key="SOFTWARE\Policies\Kitbag">
+      <parentCategory ref="Kitbag" />
+      <supportedOn ref="windows:SUPPORTED_WindowsVista" />
+      <elements>
+        <text id="ProxyUrl" valueName="ProxyUrl" />
+      </elements>
+    </policy>
+    <policy name="DisableNetworkLookups" class="Both" displayName="$(string.DisableNetworkLookups)" explainText="$(string.DisableNetworkLookups_Help)" key="SOFTWARE\Policies\Kitbag" valueName="DisableNetworkLookups">
+      <parentCategory ref="Kitbag" />
+      <supportedOn ref="windows:SUPPORTED_WindowsVista" />
+      <enabledValue><decimal value="1" /></enabledValue>
+      <disabledValue><decimal value="0" /></disabledValue>
+    </policy>
+    <policy name="AuditPath" class="Both" displayName="$(string.AuditPath)" explainText="$(string.AuditPath_Help)" presentation="$(presentation.AuditPath)" key="SOFTWARE\Policies\Kitbag">
+      <parentCategory ref="Kitbag" />
+      <supportedOn ref="windows:SUPPORTED_WindowsVista" />
+      <elements>
+        <text id="AuditPath" valueName="AuditPath" />
+      </elements>
+    </policy>
+    <policy name="BaselinePath" class="Both" displayName="$(string.BaselinePath)" explainText="$(string.BaselinePath_Help)" presentation="$(presentation.BaselinePath)" key="SOFTWARE\Policies\Kitbag">
+      <parentCategory ref="Kitbag" />
+      <supportedOn ref="windows:SUPPORTED_WindowsVista" />
+      <elements>
+        <text id="BaselinePath" valueName="BaselinePath" />
+      </elements>
+    </policy>
+  </policies>
+</policyDefinitions>

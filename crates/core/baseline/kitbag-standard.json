@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "name": "Kitbag standard",
+  "description": "A sensible starting point for managed Windows PCs. Copy this file, change the rules to match your own policy, and point Kitbag at it with --baseline or the BaselinePath policy.",
+  "rules": [
+    { "id": "encrypt-system-drive", "title": "System drive is encrypted (BitLocker)", "fact": "bitlocker_system_drive", "op": "is_true", "severity": "high" },
+    { "id": "tpm-ready", "title": "TPM is present and ready", "fact": "tpm_ready", "op": "is_true", "severity": "medium" },
+    { "id": "secure-boot", "title": "Secure Boot is on", "fact": "secure_boot", "op": "is_true", "severity": "medium" },
+    { "id": "firewall-on", "title": "Windows Firewall is on for every profile", "fact": "firewall_all_profiles", "op": "is_true", "severity": "high" },
+    { "id": "antivirus-active", "title": "Antivirus is active", "fact": "av_active", "op": "is_true", "severity": "high" },
+    { "id": "av-signatures-fresh", "title": "Defender signatures are 7 days old or less", "fact": "defender_signature_age_days", "op": "le", "value": 7, "severity": "medium" },
+    { "id": "patched-recently", "title": "A Windows update was installed in the last 45 days", "fact": "latest_update_age_days", "op": "le", "value": 45, "severity": "high" },
+    { "id": "uac-on", "title": "User Account Control is on", "fact": "uac_enabled", "op": "is_true", "severity": "high" },
+    { "id": "smb1-off", "title": "SMBv1 is disabled", "fact": "smb1_enabled", "op": "is_false", "severity": "high" },
+    { "id": "rdp-nla", "title": "Remote Desktop, if on, requires Network Level Authentication", "fact": "rdp_nla_ok", "op": "is_true", "severity": "high" },
+    { "id": "rdp-off", "title": "Remote Desktop is off", "fact": "rdp_enabled", "op": "is_false", "severity": "low" },
+    { "id": "guest-off", "title": "Guest account is disabled", "fact": "guest_enabled", "op": "is_false", "severity": "medium" },
+    { "id": "few-admins", "title": "No more than 3 local administrators", "fact": "local_admins", "op": "max_len", "value": 3, "severity": "medium" },
+    { "id": "certs-valid", "title": "No certificate expired or expiring within 30 days", "fact": "expiring_certs", "op": "max_len", "value": 0, "severity": "low" },
+    { "id": "time-service", "title": "Windows Time service is running", "fact": "time_service_running", "op": "is_true", "severity": "medium" },
+    { "id": "managed-device", "title": "Device is joined to a domain or Entra ID", "fact": "device_managed", "op": "is_true", "severity": "low" },
+    { "id": "secure-channel", "title": "Domain secure channel is healthy", "fact": "secure_channel_ok", "op": "is_true", "severity": "high" },
+    { "id": "gpo-recent", "title": "Group Policy was applied in the last 3 days", "fact": "last_gpo_activity_age_days", "op": "le", "value": 3, "severity": "medium" },
+    { "id": "dc-reachable", "title": "No domain controller connection failures in 7 days", "fact": "netlogon_failures_7d", "op": "eq", "value": 0, "severity": "medium" }
+  ]
+}

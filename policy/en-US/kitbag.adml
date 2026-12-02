@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<policyDefinitionResources revision="1.0" schemaVersion="1.0" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns="http://schemas.microsoft.com/GroupPolicy/2006/07/PolicyDefinitions">
+  <displayName>Kitbag</displayName>
+  <description>Group Policy settings for Kitbag</description>
+  <resources>
+    <stringTable>
+      <string id="Category">Kitbag</string>
+      <string id="ReadOnlyMode">Read-only mode</string>
+      <string id="ReadOnlyMode_Help">Blocks everything in Kitbag that changes the computer: the one-click fixes and the cleanup assistant. Looking is still allowed. Blocked attempts are written to the audit log.</string>
+      <string id="DisableUpdateCheck">Turn off the update check</string>
+      <string id="DisableUpdateCheck_Help">Removes the ability to check for a newer Kitbag. Without this policy a person can click Check for updates; Kitbag never checks by itself unless the user turns that on.</string>
+      <string id="UpdateUrl">Update feed address</string>
+      <string id="UpdateUrl_Help">Where Kitbag looks for update information instead of GitHub. Point it at an internal copy of latest.json. Kitbag only reads the information and never downloads or installs anything.</string>
+      <string id="ProxyUrl">Web proxy</string>
+      <string id="ProxyUrl_Help">Proxy used for the few things Kitbag fetches from the internet (public IP lookup, update check). Example: http://proxy.contoso.com:8080. Leave unset to use the Windows proxy settings.</string>
+      <string id="DisableNetworkLookups">Turn off internet lookups</string>
+      <string id="DisableNetworkLookups_Help">Stops Kitbag from contacting any internet service, including the public IP lookup and the update check. Local network tools are not affected.</string>
+      <string id="AuditPath">Audit log folder</string>
+      <string id="AuditPath_Help">Folder for the tamper-evident audit log. Use a network share to collect it centrally. Default: next to the program, or the user's local application data when installed.</string>
+      <string id="BaselinePath">Compliance baseline file</string>
+      <string id="BaselinePath_Help">Path to a baseline JSON file used by the Compliance page and kb compliance instead of the built-in baseline.</string>
+    </stringTable>
+    <presentationTable>
+      <presentation id="UpdateUrl">
+        <textBox refId="UpdateUrl"><label>Update feed address</label></textBox>
+      </presentation>
+      <presentation id="ProxyUrl">
+        <textBox refId="ProxyUrl"><label>Web proxy</label></textBox>
+      </presentation>
+      <presentation id="AuditPath">
+        <textBox refId="AuditPath"><label>Audit log folder</label></textBox>
+      </presentation>
+      <presentation id="BaselinePath">
+        <textBox refId="BaselinePath"><label>Compliance baseline file</label></textBox>
+      </presentation>
+    </presentationTable>
+  </resources>
+</policyDefinitionResources>

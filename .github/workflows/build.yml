@@ -45,11 +45,26 @@ jobs:
         shell: pwsh
         continue-on-error: true
         run: |
-          $cmds = @("sys info","sys startup","sys events --days 3","sys services","sys hardware","sys battery","net wifi","net listen","net shares","disk volumes","disk health","disk smart","net doctor","sys security","sys accounts","sys devices","sys printers","sys software --filter micro","sys software --updates","net ping 127.0.0.1 --count 4","net ip","health","sys tasks","net hosts","net lan","sys temps")
+          $cmds = @("sys info","sys startup","sys events --days 3","sys services","sys hardware","sys battery","net wifi","net listen","net shares","disk volumes","disk health","disk smart","net doctor","sys security","sys accounts","sys devices","sys printers","sys software --filter micro","sys software --updates","net ping 127.0.0.1 --count 4","net ip","health","sys tasks","net hosts","net lan","sys temps","selfcheck","audit verify","update")
           foreach ($c in $cmds) {
             Write-Host "=============== kb $c"
             & ./target/release/kb.exe $c.Split(" ") 2>&1 | Select-Object -First 25
           }
+      - name: Compliance, self-check and update feed (full output, never fails the build)
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          Write-Host "=============== kb selfcheck"
+          & ./target/release/kb.exe selfcheck 2>&1
+          Write-Host "=============== kb compliance --validate"
+          & ./target/release/kb.exe compliance --validate 2>&1
+          Write-Host "=============== kb compliance"
+          & ./target/release/kb.exe compliance 2>&1
+          Write-Host "exit code: $LASTEXITCODE"
+          Write-Host "=============== kb compliance --json (facts only)"
+          & ./target/release/kb.exe --json compliance 2>&1 | Select-String -Pattern '"id"|"state"|"value"|"outcome"' | Select-Object -First 160
+          Write-Host "=============== kb audit show"
+          & ./target/release/kb.exe audit show 2>&1
       - name: Package
         shell: pwsh
         run: |
@@ -68,6 +83,16 @@ jobs:
           Compress-Archive -Path dist/* -DestinationPath $zip -Force
           $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
           "$hash  $zip" | Out-File -FilePath SHA256SUMS.txt -Encoding ascii
+          $notes = (Get-Content RELEASE_NOTES.md -Raw)
+          if ($notes.Length -gt 1500) { $notes = $notes.Substring(0, 1500) }
+          [ordered]@{
+            version   = $ver
+            page      = "https://github.com/$env:GITHUB_REPOSITORY/releases/tag/v$ver"
+            url       = "https://github.com/$env:GITHUB_REPOSITORY/releases/download/v$ver/$zip"
+            sha256    = $hash
+            notes     = $notes
+            published = (Get-Date -Format 'yyyy-MM-dd')
+          } | ConvertTo-Json | Set-Content latest.json -Encoding utf8
           "ZIP_NAME=$zip" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
 
           # Decide whether this run should publish a release.
@@ -98,6 +123,7 @@ jobs:
           files: |
             ${{ env.ZIP_NAME }}
             SHA256SUMS.txt
+            latest.json
           body_path: RELEASE_NOTES.md
           generate_release_notes: true
         env:

@@ -45,27 +45,14 @@ pub fn crash_dir() -> PathBuf {
 
 fn find_crash_dir() -> PathBuf {
     let mut candidates: Vec<PathBuf> = Vec::new();
-    if let Ok(exe) = std::env::current_exe() {
-        if let Some(d) = exe.parent() {
+    if !crate::platform::installed() {
+        if let Some(d) = crate::platform::exe_dir() {
             candidates.push(d.join("kitbag-crashes"));
         }
     }
-    for var in ["LOCALAPPDATA", "HOME"] {
-        if let Ok(h) = std::env::var(var) {
-            candidates.push(PathBuf::from(h).join("kitbag").join("crashes"));
-        }
-    }
+    candidates.push(crate::platform::user_data_dir().join("crashes"));
     candidates.push(std::env::temp_dir().join("kitbag-crashes"));
-    for c in &candidates {
-        if fs::create_dir_all(c).is_ok() {
-            let probe = c.join(".write-test");
-            if fs::write(&probe, b"").is_ok() {
-                let _ = fs::remove_file(&probe);
-                return c.clone();
-            }
-        }
-    }
-    std::env::temp_dir()
+    crate::platform::first_writable(&candidates).unwrap_or_else(std::env::temp_dir)
 }
 
 // ---------------------------------------------------------------- context + log

@@ -567,10 +567,16 @@ pub fn measure_target(t: &CleanupTarget, p: &Progress) -> CleanupStats {
 }
 
 pub fn clean_target(t: &CleanupTarget, p: &Progress) -> CleanupStats {
+    // Gate and audit live here, not in the window, so the command line obeys them too.
+    if crate::policy::require_changes_allowed(&format!("cleanup: {}", t.name)).is_err() {
+        return CleanupStats { files: 0, bytes: 0, errors: 1 };
+    }
+    crate::audit::record("cleanup", t.name, "started");
     let mut s = CleanupStats::default();
     for d in &t.paths {
         s.add(clean_dir_contents(d, true, p));
     }
+    crate::audit::record("cleanup", t.name, &format!("done: {} files, {} bytes freed, {} skipped", s.files, s.bytes, s.errors));
     s
 }
 

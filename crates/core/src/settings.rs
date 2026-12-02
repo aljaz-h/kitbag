@@ -11,6 +11,17 @@ pub struct Settings {
     pub favourites: Vec<String>,
     #[serde(default)]
     pub recents: Vec<String>,
+    /// Web proxy for the few internet lookups, e.g. `http://proxy:8080`. Policy overrides it.
+    #[serde(default)]
+    pub proxy: Option<String>,
+    /// Look for a newer version when Kitbag starts (at most once a day). Off by default.
+    #[serde(default)]
+    pub check_updates_on_start: bool,
+    /// Unix time of the last update check, and what it found.
+    #[serde(default)]
+    pub last_update_check: u64,
+    #[serde(default)]
+    pub last_update_result: Option<String>,
 }
 
 const FILE: &str = "kitbag-settings.json";
@@ -19,8 +30,10 @@ const MAX_RECENTS: usize = 6;
 /// Places to keep the file, best first: beside the program, then the user's profile.
 pub fn candidate_paths() -> Vec<PathBuf> {
     let mut v = Vec::new();
-    if let Some(dir) = std::env::current_exe().ok().and_then(|p| p.parent().map(Path::to_path_buf)) {
-        v.push(dir.join(FILE));
+    if !crate::platform::installed() {
+        if let Some(dir) = crate::platform::exe_dir() {
+            v.push(dir.join(FILE));
+        }
     }
     #[cfg(windows)]
     if let Ok(a) = std::env::var("APPDATA") {

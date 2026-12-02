@@ -55,8 +55,8 @@ pub fn save_to(dir: &Path, title: &str, body: &str, html: bool, unix: u64) -> Re
 /// The first folder we can write to, in order of preference.
 pub fn reports_dir() -> PathBuf {
     let mut candidates: Vec<PathBuf> = Vec::new();
-    if let Ok(exe) = std::env::current_exe() {
-        if let Some(d) = exe.parent() {
+    if !crate::platform::installed() {
+        if let Some(d) = crate::platform::exe_dir() {
             candidates.push(d.join("kitbag-reports"));
         }
     }
