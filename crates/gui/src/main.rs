@@ -1,6 +1,7 @@
 // No console window next to the GUI in release builds on Windows.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod charts;
 mod pages;
 mod theme;
 mod ui_disk;
@@ -299,6 +300,10 @@ impl App {
                 Page::Report => self.start_report(ctx),
                 Page::NetPing => self.start_ping(ctx),
                 Page::DiskVolumes => self.start_health(ctx),
+                Page::DiskSpeed => {
+                    let (dir, mb) = (self.target_path(), self.speed_mb);
+                    self.spawn(ctx, "Testing drive speed", move |p| Msg::Speed(disk::speed_test(&dir, mb, p)));
+                }
                 _ => {}
             }
         }

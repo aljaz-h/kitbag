@@ -19,7 +19,7 @@ impl App {
                 ui.set_min_height(TILE_HEIGHT);
                 ui.label(theme::muted(format!("{}  Memory", egui_phosphor::regular::MEMORY)));
                 ui.label(RichText::new(format!("{:.0}% used", mem_frac * 100.0)).size(18.0).strong());
-                ui.add(egui::ProgressBar::new(mem_frac).fill(bar_color(mem_frac)));
+                crate::charts::meter(ui, mem_frac, bar_color(mem_frac), 10.0);
                 ui.label(theme::muted(format!("{} of {}", human_bytes(s.ram_used_bytes), human_bytes(s.ram_total_bytes))));
             });
         });
@@ -72,7 +72,7 @@ impl App {
                     });
                 });
                 let used = 1.0 - v.percent_free / 100.0;
-                ui.add(egui::ProgressBar::new(used).fill(theme::level_color(v.level)));
+                crate::charts::meter_with_label(ui, used, theme::level_color(v.level), &format!("{:.0}%", used * 100.0));
             });
         }
 

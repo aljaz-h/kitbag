@@ -238,7 +238,7 @@ impl App {
                     };
                     if let Some(h) = b.health_percent {
                         ui.label(RichText::new(format!("{h:.0}% of original capacity")).size(20.0).strong().color(col));
-                        ui.add(egui::ProgressBar::new((h / 100.0) as f32).fill(col));
+                        crate::charts::meter(ui, (h / 100.0) as f32, col, 12.0);
                     }
                     ui.label(&b.advice);
                 });

@@ -306,21 +306,7 @@ impl App {
                 ("JITTER", st.jitter_ms.map(|j| format!("{j:.1}")).unwrap_or("-".into()), "ms", theme::TEXT),
                 ("LOST", format!("{:.1}", st.loss_percent), "%", loss_color),
             ];
-            let gap = 8.0;
-            let w = ((ui.available_width() - gap * 4.0) / 5.0).max(60.0);
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = gap;
-                for (label, value, unit, color) in tiles {
-                    let (r, _) = ui.allocate_exact_size(egui::vec2(w, 58.0), egui::Sense::hover());
-                    let p = ui.painter();
-                    p.rect_filled(r, 6.0, Color32::from_rgb(0x1b, 0x1d, 0x20));
-                    p.rect_stroke(r, 6.0, egui::Stroke::new(1.0_f32, theme::PANEL_HI));
-                    p.rect_filled(egui::Rect::from_min_size(r.min + egui::vec2(0.0, 10.0), egui::vec2(3.0, r.height() - 20.0)), 1.5, color);
-                    p.text(r.min + egui::vec2(14.0, 9.0), egui::Align2::LEFT_TOP, label, egui::FontId::proportional(10.0), theme::MUTED);
-                    let big = p.text(r.min + egui::vec2(14.0, 24.0), egui::Align2::LEFT_TOP, &value, egui::FontId::proportional(22.0), color);
-                    p.text(egui::pos2(big.right() + 4.0, big.bottom() - 3.0), egui::Align2::LEFT_BOTTOM, unit, egui::FontId::proportional(11.0), theme::MUTED);
-                }
-            });
+            crate::charts::tile_row(ui, &tiles);
         });
         theme::card(ui, |ui| {
             ui.horizontal(|ui| {
@@ -345,7 +331,7 @@ impl App {
             let width = ui.available_width();
             let (rect, resp) = ui.allocate_exact_size(egui::vec2(width, 190.0), egui::Sense::hover());
             let painter = ui.painter_at(rect);
-            painter.rect_filled(rect, 6.0, Color32::from_rgb(0x14, 0x16, 0x18));
+            painter.rect_filled(rect, 6.0, crate::charts::CHART_BG);
             let plot = egui::Rect::from_min_max(rect.min + egui::vec2(46.0, 14.0), rect.max - egui::vec2(14.0, 26.0));
 
             let shown: Vec<Option<f64>> = samples.iter().rev().take(SLOTS).rev().cloned().collect();
@@ -442,7 +428,7 @@ impl App {
                 let c = lat_color(*last);
                 painter.circle_filled(p, 8.0, c.gamma_multiply(0.22));
                 painter.circle_filled(p, 4.0, c);
-                painter.circle_stroke(p, 4.0, egui::Stroke::new(1.5_f32, Color32::from_rgb(0x14, 0x16, 0x18)));
+                painter.circle_stroke(p, 4.0, egui::Stroke::new(1.5_f32, crate::charts::CHART_BG));
             }
 
             // hover read-out

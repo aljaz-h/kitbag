@@ -37,7 +37,8 @@ impl App {
                         ui.label(format!("{} free of {}", human_bytes(v.free_bytes), human_bytes(v.total_bytes)));
                     });
                 });
-                ui.add(egui::ProgressBar::new(1.0 - v.percent_free / 100.0).fill(theme::level_color(v.level)));
+                let used = 1.0 - v.percent_free / 100.0;
+                crate::charts::meter_with_label(ui, used, theme::level_color(v.level), &format!("{:.0}%", used * 100.0));
                 match v.level {
                     disk::Level::Ok => {}
                     disk::Level::Warn => {
@@ -432,17 +433,19 @@ impl App {
         match &self.speed {
             Some(Ok(r)) => {
                 theme::card(ui, |ui| {
-                    egui::Grid::new("speed").num_columns(2).spacing([30.0, 8.0]).show(ui, |ui| {
-                        ui.label(theme::muted("Sequential write"));
-                        ui.label(RichText::new(format!("{:.0} MB/s", r.write_mb_s)).size(20.0).strong());
-                        ui.end_row();
-                        ui.label(theme::muted("Sequential read"));
-                        ui.label(RichText::new(format!("{:.0} MB/s", r.read_mb_s)).size(20.0).strong());
-                        ui.end_row();
-                        ui.label(theme::muted("Random 4K reads"));
-                        ui.label(RichText::new(format!("{:.0} IOPS", r.rand_read_4k_iops)).size(20.0).strong());
-                        ui.end_row();
-                    });
+                    let speed_col = |mb: f64| if mb >= 400.0 { theme::OK } else if mb >= 100.0 { theme::ACCENT } else { theme::WARN };
+                    crate::charts::tile_row(ui, &[
+                        ("WRITE", format!("{:.0}", r.write_mb_s), "MB/s", speed_col(r.write_mb_s)),
+                        ("READ", format!("{:.0}", r.read_mb_s), "MB/s", speed_col(r.read_mb_s)),
+                        ("RANDOM 4K", format!("{:.0}", r.rand_read_4k_iops), "IOPS", theme::TEXT),
+                    ]);
+                    ui.add_space(10.0);
+                    let top = r.write_mb_s.max(r.read_mb_s).max(1.0);
+                    crate::charts::compare_bars(ui, &[
+                        ("Sequential write", format!("{:.0} MB/s", r.write_mb_s), (r.write_mb_s / top) as f32, speed_col(r.write_mb_s)),
+                        ("Sequential read", format!("{:.0} MB/s", r.read_mb_s), (r.read_mb_s / top) as f32, speed_col(r.read_mb_s)),
+                    ]);
+                    ui.add_space(4.0);
                     ui.label(theme::muted(&r.note));
                 });
             }
