@@ -320,7 +320,6 @@ impl App {
                 ]);
                 ui.add_space(8.0);
                 crate::charts::info_card(ui, "hwsys", egui_phosphor::regular::CIRCUITRY, "System", &[
-                    (egui_phosphor::regular::BARCODE, "Serial number", h.serial.clone()),
                     (egui_phosphor::regular::HARD_DRIVES, "BIOS", h.bios.clone()),
                     (egui_phosphor::regular::CIRCUITRY, "Motherboard", h.board.clone()),
                     (egui_phosphor::regular::APP_WINDOW, "Windows", h.os.clone()),

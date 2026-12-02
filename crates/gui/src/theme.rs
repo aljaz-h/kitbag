@@ -62,6 +62,7 @@ pub fn apply(ctx: &egui::Context) {
         s.spacing.item_spacing = egui::vec2(8.0, 7.0);
         s.spacing.button_padding = egui::vec2(12.0, 5.0);
         s.spacing.interact_size.y = 26.0;
+        s.spacing.scroll = egui::style::ScrollStyle::solid();
     });
 }
 

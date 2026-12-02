@@ -562,7 +562,7 @@ impl App {
         let mut goto: Option<Page> = None;
         egui::SidePanel::left("nav")
             .resizable(false)
-            .exact_width(230.0)
+            .exact_width(256.0)
             .frame(egui::Frame::none().fill(theme::SIDEBAR).inner_margin(egui::Margin::same(12.0)))
             .show(ctx, |ui| {
                 ui.label(RichText::new("Kitbag").size(20.0).strong().color(theme::ACCENT));
