@@ -16,6 +16,7 @@ search box). The CLI uses the same groups as subcommands.
 | System | System overview | `kb sys info` |
 | | Top memory users, disk I/O per process | `kb sys procs`, `kb sys io` |
 | Network | Network doctor (IP -> DNS -> HTTPS + diagnosis) | `kb net doctor` |
+| | Traceroute (where traffic stops) | `kb net trace example.com` |
 | | DNS lookup | `kb net dns example.com` |
 | | Port scanner | `kb net port host 80,443,8000-8010` |
 | | Mapped drives (Windows) | `kb net shares` |

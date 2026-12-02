@@ -43,7 +43,7 @@ impl Category {
     pub fn pages(self) -> &'static [Page] {
         match self {
             Category::System => &[Page::SysOverview, Page::SysProcs],
-            Category::Network => &[Page::NetDoctor, Page::NetDns, Page::NetPorts, Page::NetShares],
+            Category::Network => &[Page::NetDoctor, Page::NetTrace, Page::NetDns, Page::NetPorts, Page::NetShares],
             Category::Disk => &[
                 Page::DiskVolumes,
                 Page::DiskSpace,
@@ -68,6 +68,7 @@ pub enum Page {
     SysOverview,
     SysProcs,
     NetDoctor,
+    NetTrace,
     NetDns,
     NetPorts,
     NetShares,
@@ -94,6 +95,7 @@ impl Page {
             Page::SysOverview => "System overview",
             Page::SysProcs => "Processes & disk I/O",
             Page::NetDoctor => "Network doctor",
+            Page::NetTrace => "Traceroute",
             Page::NetDns => "DNS lookup",
             Page::NetPorts => "Port scanner",
             Page::NetShares => "Mapped drives",
@@ -121,6 +123,7 @@ impl Page {
             Page::SysOverview => i::MONITOR,
             Page::SysProcs => i::CPU,
             Page::NetDoctor => i::STETHOSCOPE,
+            Page::NetTrace => i::SIGNPOST,
             Page::NetDns => i::GLOBE,
             Page::NetPorts => i::PLUGS_CONNECTED,
             Page::NetShares => i::LINK,
@@ -147,6 +150,7 @@ impl Page {
             Page::SysOverview => "OS, CPU, memory and uptime of this machine.",
             Page::SysProcs => "Which programs use the most memory, and which are hammering the disk.",
             Page::NetDoctor => "Checks connectivity layer by layer and explains where it breaks.",
+            Page::NetTrace => "See every router between this PC and a destination, and where traffic stops.",
             Page::NetDns => "Resolve a hostname through this machine's own resolver.",
             Page::NetPorts => "Check which TCP ports answer on a host.",
             Page::NetShares => "Network drives mapped on this PC and whether they are connected.",
@@ -198,6 +202,6 @@ mod tests {
             assert_eq!(all.iter().filter(|x| *x == p).count(), 1, "{p:?} listed twice");
             assert!(p.category().is_some());
         }
-        assert_eq!(all.len(), 20); // everything except Home
+        assert_eq!(all.len(), 21); // everything except Home
     }
 }

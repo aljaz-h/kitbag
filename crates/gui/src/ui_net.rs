@@ -30,6 +30,60 @@ impl App {
         }
     }
 
+    pub(crate) fn ui_net_trace(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+        theme::card(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.add(egui::TextEdit::singleline(&mut self.trace_host).desired_width(320.0));
+                if self.run_button(ui, "Trace route") {
+                    let h = self.trace_host.trim().to_string();
+                    self.trace_result = None;
+                    self.spawn(ctx, "Tracing route", move |_| Msg::Trace(kitbag_core::trace::trace(&h, 30)));
+                }
+            });
+            ui.label(theme::muted("Takes up to a minute or two when routers do not answer."));
+        });
+        if let Some(r) = &self.trace_result {
+            if let Some(e) = &r.error {
+                theme::card(ui, |ui| {
+                    ui.label(theme::bad_text(e));
+                });
+                return;
+            }
+            theme::card(ui, |ui| {
+                ui.label(RichText::new(&r.summary).strong());
+            });
+            theme::card(ui, |ui| {
+                egui::Grid::new("tracegrid").num_columns(4).spacing([18.0, 4.0]).striped(true).show(ui, |ui| {
+                    ui.label(theme::muted("Hop"));
+                    ui.label(theme::muted("Router"));
+                    ui.label(theme::muted("Avg"));
+                    ui.label(theme::muted("Lost"));
+                    ui.end_row();
+                    for h in &r.hops {
+                        ui.label(h.number.to_string());
+                        match &h.addr {
+                            Some(a) => ui.monospace(a),
+                            None => ui.label(theme::muted("no answer")),
+                        };
+                        match h.avg_ms() {
+                            Some(a) => ui.label(format!("{a:.0} ms")),
+                            None => ui.label(theme::muted("-")),
+                        };
+                        let loss = h.loss_percent();
+                        if loss == 0.0 {
+                            ui.label(theme::muted("0%"));
+                        } else if loss < 100.0 {
+                            ui.label(theme::warn_text(format!("{loss:.0}%")));
+                        } else {
+                            ui.label(theme::bad_text("100%"));
+                        }
+                        ui.end_row();
+                    }
+                });
+            });
+        }
+    }
+
     pub(crate) fn ui_net_dns(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         theme::card(ui, |ui| {
             ui.horizontal(|ui| {

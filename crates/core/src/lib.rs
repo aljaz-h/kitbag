@@ -9,3 +9,4 @@ pub mod platform;
 pub mod report;
 pub mod subnet;
 pub mod system;
+pub mod trace;

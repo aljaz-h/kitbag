@@ -71,6 +71,13 @@ enum NetCmd {
     Doctor,
     /// Resolve a hostname via the OS resolver
     Dns { host: String },
+    /// Show every router between here and a destination (traceroute)
+    Trace {
+        host: String,
+        /// Give up after this many hops
+        #[arg(short, long, default_value_t = 30)]
+        max_hops: u32,
+    },
     /// Test TCP ports, e.g. `kb net port example.com 80,443,8000-8010`
     Port {
         host: String,
@@ -271,6 +278,26 @@ fn network(cmd: NetCmd, j: bool) -> Result<(), String> {
                 println!("[{}] {:<36} {}", if c.ok { "OK  " } else { "FAIL" }, c.name, c.detail);
             }
             println!("\n{diag}");
+            Ok(())
+        }
+        NetCmd::Trace { host, max_hops } => {
+            eprintln!("Tracing route to {host} (can take a minute)...");
+            let r = kitbag_core::trace::trace(&host, max_hops);
+            if j {
+                return json(&r);
+            }
+            if let Some(e) = r.error {
+                return Err(e);
+            }
+            for h in &r.hops {
+                let rtts: Vec<String> = h
+                    .rtts_ms
+                    .iter()
+                    .map(|r| r.map(|v| format!("{v:.0} ms")).unwrap_or_else(|| "*".into()))
+                    .collect();
+                println!("{:>2}  {:<40} {}", h.number, h.addr.as_deref().unwrap_or("(no answer)"), rtts.join("  "));
+            }
+            println!("\n{}", r.summary);
             Ok(())
         }
         NetCmd::Dns { host } => {
