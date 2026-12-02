@@ -70,6 +70,16 @@ One small file, nothing to install: diagnose slow PCs, flaky networks, failing d
 | | Compliance check against a security baseline (pass, fail, could not check), collectable as JSON from many PCs | `kb compliance`, `kb compliance --out <folder>` |
 | | Temperatures: processor, graphics card and drives, live with history. Per-core and AMD/Intel GPU values need LibreHardwareMonitor running (Windows) | `kb sys temps` |
 | | Installed software, and updates via winget (Windows) | `kb sys software`, `kb sys software --updates` |
+| | Why is this PC slow? (processor, memory, disk, heat, power plan, start-up) | `kb diag slow` |
+| | Crashes and blue screens, stop codes explained (admin for crash dumps) | `kb diag crashes` |
+| | Reliability history: failures and installs by day | `kb diag reliability` |
+| | Memory diagnostic results, and start a new test | `kb diag memdiag` |
+| | Stress test (processor and memory, with temperature) | `kb diag stress` |
+| | Software problems: pending restarts, broken uninstalls, duplicate runtimes | `kb diag softissues` |
+| | Running-program signature check | `kb diag procsig` |
+| | Driver check: unsigned, old and recently changed drivers (also on the devices page) | `kb diag drivers` |
+| | Printer connection test (also on the printers page) | `kb diag printports` |
+| | Drive and battery trends against the last visit (also on the drive and battery pages) | `kb diag trends` |
 | Security | Security health check: antivirus, firewall, BitLocker, updates, activation, Secure Boot, TPM (Windows) | `kb sys security` |
 | | Local accounts and administrators (Windows) | `kb sys accounts` |
 | Network | Network doctor (IP -> DNS -> HTTPS + diagnosis) | `kb net doctor` |
@@ -83,6 +93,9 @@ One small file, nothing to install: diagnose slow PCs, flaky networks, failing d
 | | DNS lookup | `kb net dns example.com` |
 | | Port scanner | `kb net port host 80,443,8000-8010` |
 | | Mapped drives (Windows) | `kb net shares` |
+| | Connection test: adapter, router, DNS through several servers, HTTPS, packet loss (contacts 1.1.1.1, 8.8.8.8, example.com, msftconnecttest.com) | `kb diag connect` |
+| | Internet speed test (downloads 25 MB from speed.cloudflare.com) | `kb diag speed` |
+| | Wi-Fi signal monitor (about a minute) | `kb diag wifimon` |
 | Disk & Storage | Volumes with low-space warnings | `kb disk volumes` |
 | | Physical drive health (Windows) | `kb disk health` |
 | | SMART details (needs smartctl) | `kb disk smart` |
@@ -101,8 +114,15 @@ One small file, nothing to install: diagnose slow PCs, flaky networks, failing d
 | | IPv4 subnet calculator | `kb util subnet 192.168.1.10/24` |
 | | Password generator | `kb util pass -l 20` |
 | Fix it | One-click fixes: flush DNS, reset Winsock/TCP-IP, restart Explorer, clear print queue, sfc, DISM (Windows, confirms first, most need admin) | `kb fix list`, `kb fix run flush-dns` |
+| | Windows Update troubleshooter (services, policy, error codes, pending restart) | `kb diag winupdate` |
+| | Your own approved scripts (SHA-256 checked, audited) | `kb fix hash file.ps1`, `kb fix scripts`, `kb fix script id` |
+| | Offline help: what to try next, linked to the tools | `kb guide`, `kb guide "blue screen"` |
+| | Toolbox: finds and starts Process Explorer, Autoruns, TCPView and others if you copied them beside Kitbag | |
 | Reports | Full health check: storage, memory, security, updates, battery, start-up, services, errors | `kb health` |
 | | Ticket report (system + volumes + network) | `kb report -o report.txt` |
+| | Customer summary in plain language | `kb summary` |
+| | Before and after snapshots | `kb snapshot take before`, `kb snapshot diff` |
+| | Notes kept with each PC | `kb notes "text"`, `kb notes` |
 
 </details>
 

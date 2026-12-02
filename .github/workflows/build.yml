@@ -112,6 +112,10 @@ jobs:
             & ./target/release/kb.exe diag $id 2>&1
             Write-Host ("exit code: {0}, {1:N1} s" -f $LASTEXITCODE, $sw.Elapsed.TotalSeconds)
           }
+          Write-Host "=============== kb disk cleanup (dry run: lists targets and sizes, deletes nothing)"
+          & ./target/release/kb.exe disk cleanup 2>&1
+          Write-Host "=============== kb fix list"
+          & ./target/release/kb.exe fix list 2>&1
       - name: Snapshots, notes, guides, summary and vetted scripts (these assert)
         shell: pwsh
         run: |
@@ -155,24 +159,6 @@ jobs:
           Write-Host $out
           Need (($out -notmatch 'kitbag-script-ran') -and ($out -notmatch 'tampered')) "an edited script is refused and does not run"
           Need ((& $kt audit show) -match 'script') "script runs are in the audit log"
-      - name: Open each new page in the desktop app (informational, never fails the build)
-        shell: pwsh
-        continue-on-error: true
-        env:
-          KITBAG_STRESS_SECS: "5"
-          KITBAG_STRESS_MB: "32"
-        run: |
-          $exe = (Resolve-Path ./target/release/kitbag.exe).Path
-          foreach ($page in 'DiagSlow','DiagCrashes','DiagReliability','DiagMemory','DiagStress','DiagSoft','DiagProcs','NetSpeed','DiagUpdate','Help','Toolbox','Snapshots','CustomerSummary','Notes','SysDevices','NetDoctor','FixIt') {
-            $env:KITBAG_PAGE = $page
-            $env:KITBAG_AUTORUN = '1'
-            $p = Start-Process $exe -PassThru
-            Start-Sleep -Seconds 12
-            $alive = -not $p.HasExited
-            Write-Host ("{0,-16} window process alive after 12 s: {1}" -f $page, $alive)
-            if ($alive) { Stop-Process -Id $p.Id -Force } else { Write-Host ("  exited with code {0}" -f $p.ExitCode) }
-          }
-          Get-ChildItem ./target/release/kitbag-crashes -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "=== $($_.Name)"; Get-Content $_.FullName -Tail 30 }
       - name: Build and test the installer (MSI)
         shell: pwsh
         env:

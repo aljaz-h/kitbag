@@ -523,7 +523,7 @@ fn run(cli: Cli) -> Result<(), String> {
             let now = kitbag_core::timefmt::now_unix();
             let window = 12 * 3600;
             let entries = kitbag_core::audit::read_recent(&kitbag_core::audit::audit_file(), 500);
-            let actions = kitbag_core::summary::relevant_actions(&entries, now, window);
+            let actions = kitbag_core::summary::relevant_actions(&entries, now, window, &kitbag_core::audit::machine_name());
             let notes: Vec<_> = kitbag_core::store::notes().into_iter().filter(|n| n.unix + window >= now).collect();
             let tech = if technical { report.to_text() } else { String::new() };
             print!("{}", kitbag_core::summary::build(&report, &actions, &notes, &tech));

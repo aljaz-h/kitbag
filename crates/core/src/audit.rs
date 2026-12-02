@@ -74,7 +74,8 @@ fn user_name() -> String {
     }
 }
 
-fn machine_name() -> String {
+/// The computer name as written into every audit entry.
+pub fn machine_name() -> String {
     std::env::var("COMPUTERNAME").or_else(|_| std::env::var("HOSTNAME")).unwrap_or_else(|_| sysinfo::System::host_name().unwrap_or_else(|| "unknown".into()))
 }
 

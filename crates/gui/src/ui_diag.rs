@@ -314,8 +314,9 @@ impl App {
                 ui.label(theme::muted(m.clone()));
             }
         });
-        if self.snap_list.is_empty() {
+        if !self.snap_loaded {
             self.snap_list = snapshot::list();
+            self.snap_loaded = true;
         }
         if self.snap_list.is_empty() {
             crate::charts::empty_state(
@@ -433,7 +434,7 @@ impl App {
             let now = timefmt::now_unix();
             let window = 12 * 3600;
             let entries = audit::read_recent(&audit::audit_file(), 500);
-            let actions = summary::relevant_actions(&entries, now, window);
+            let actions = summary::relevant_actions(&entries, now, window, &audit::machine_name());
             let notes: Vec<store::Note> = store::notes()
                 .into_iter()
                 .filter(|n| n.unix + window >= now)
@@ -475,6 +476,7 @@ impl App {
                 self.note_msg = Some(match store::add_note(self.note_input.trim()) {
                     Ok(_) => {
                         self.note_input.clear();
+                        self.notes_cache = None;
                         self.summary_text.clear();
                         "Saved.".to_string()
                     }
@@ -485,7 +487,10 @@ impl App {
                 ui.label(theme::muted(m.clone()));
             }
         });
-        let notes = store::notes();
+        if self.notes_cache.is_none() {
+            self.notes_cache = Some(store::notes());
+        }
+        let notes = self.notes_cache.clone().unwrap_or_default();
         if notes.is_empty() {
             crate::charts::empty_state(
                 ui,
@@ -613,8 +618,15 @@ impl App {
             }
         });
         let read_only = self.read_only_notice(ui);
-        for c in toolbox::COMPANIONS {
-            let found = toolbox::find(c);
+        if self.toolbox_found.is_none() {
+            self.toolbox_found = Some(toolbox::COMPANIONS.iter().map(toolbox::find).collect());
+        }
+        if ui.small_button(format!("{}  Look again", ic::ARROW_CLOCKWISE)).clicked() {
+            self.toolbox_found = None;
+        }
+        let found_all = self.toolbox_found.clone().unwrap_or_default();
+        for (ci, c) in toolbox::COMPANIONS.iter().enumerate() {
+            let found = found_all.get(ci).cloned().flatten();
             theme::card(ui, |ui| {
                 ui.horizontal(|ui| {
                     ui.label(RichText::new(c.name).strong());

@@ -40,12 +40,13 @@ pub fn friendly_action(action: &str, detail: &str) -> String {
 }
 
 /// Entries worth telling the customer about: made in the last `window` seconds and not a
-/// refusal, a note or a snapshot.
-pub fn relevant_actions(entries: &[Entry], now: u64, window: u64) -> Vec<&Entry> {
+/// refusal, and made on this `machine` (an audit log on a stick or share holds every PC's entries).
+pub fn relevant_actions<'a>(entries: &'a [Entry], now: u64, window: u64, machine: &str) -> Vec<&'a Entry> {
     let mut v: Vec<&Entry> = entries
         .iter()
         .filter(|e| {
             e.unix + window >= now
+                && e.machine.eq_ignore_ascii_case(machine)
                 && matches!(e.action.as_str(), "fix" | "repair" | "cleanup" | "script" | "memory-diagnostic" | "launch")
                 && !e.result.to_lowercase().starts_with("refused")
                 && !e.result.to_lowercase().starts_with("failed")
@@ -209,9 +210,22 @@ mod tests {
             entry(now - 400, "repair", "sfc", "failed: exit 1"),
             entry(now - 200_000, "repair", "old", "ok"),
         ];
-        let v = relevant_actions(&entries, now, 86_400);
+        let v = relevant_actions(&entries, now, 86_400, "M");
         assert_eq!(v.len(), 1);
         assert_eq!(v[0].detail, "flush-dns");
+    }
+
+    #[test]
+    fn actions_on_other_pcs_are_left_out() {
+        let now = 1_796_300_000;
+        let mut other = entry(now - 100, "repair", "fixed-pc-a", "ok");
+        other.machine = "PC-A".into();
+        let mut mine = entry(now - 50, "repair", "fixed-pc-b", "ok");
+        mine.machine = "pc-b".into();
+        let entries = vec![other, mine];
+        let v = relevant_actions(&entries, now, 86_400, "PC-B");
+        assert_eq!(v.len(), 1);
+        assert_eq!(v[0].detail, "fixed-pc-b");
     }
 
     #[test]

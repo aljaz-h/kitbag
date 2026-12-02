@@ -192,6 +192,9 @@ struct App {
     snap_a: usize,
     snap_b: usize,
     snap_diff: Option<Result<kitbag_core::diag::ToolReport, String>>,
+    snap_loaded: bool,
+    notes_cache: Option<Vec<kitbag_core::store::Note>>,
+    toolbox_found: Option<Vec<Option<PathBuf>>>,
     summary_text: String,
     summary_technical: bool,
     note_input: String,
@@ -349,6 +352,9 @@ impl App {
             snap_a: 1,
             snap_b: 0,
             snap_diff: None,
+            snap_loaded: false,
+            notes_cache: None,
+            toolbox_found: None,
             summary_text: String::new(),
             summary_technical: false,
             note_input: String::new(),
@@ -430,6 +436,10 @@ impl App {
         }
         self.page = page;
         self.page_error = None;
+        // Pages that read files cache the result; reopening the page refreshes it.
+        self.snap_loaded = false;
+        self.notes_cache = None;
+        self.toolbox_found = None;
         kitbag_core::crash::set_context(&format!("page: {}", page.title()));
         self.open_cat = page.category();
         self.status.clear();
@@ -530,6 +540,7 @@ impl App {
                         Err(e) => e,
                     });
                     self.snap_list = kitbag_core::snapshot::list();
+                    self.snap_loaded = true;
                     self.snap_a = if self.snap_list.len() > 1 { 1 } else { 0 };
                     self.snap_b = 0;
                     self.snap_diff = None;

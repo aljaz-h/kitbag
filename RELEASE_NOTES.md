@@ -1,24 +1,25 @@
-## Kitbag 0.4.0 - ready for IT departments
+## Kitbag 0.5.0 - troubleshooting
 
 ### What's new
-- **Compliance check** (Security) and `kb compliance`: 23 facts (BitLocker, TPM, firewall, local admins, certificate expiry, RDP, SMBv1, shares, domain/Entra join and more) judged against a JSON baseline, with pass / fail / unknown results and exit codes for scripts.
-- **MSI installer** with silent install (`msiexec /i ... /qn`), optional PATH entry and clean uninstall. Installed copies keep their data in the user profile, never in Program Files.
-- **Group Policy templates** (ADMX/ADML): read-only mode, update settings, proxy, audit and baseline paths. See `docs/IT-ADMIN.md`.
-- **Read-only mode** that blocks cleanup and fixes in the app and the CLI, plus a **tamper-evident audit log** (`kb audit show`, `kb audit verify`).
-- **Update check** (opt-in, never downloads or installs): `kb update`, or a daily check at start-up if you turn it on.
-- **Proxy support**: policy, setting, environment variables or the Windows proxy; Windows certificate store trusted for inspecting proxies.
-- **Self-check** (Support page, `kb selfcheck`): admin rights, PowerShell mode, writable folders, audit integrity, policy and proxy. Offers a restart as administrator.
-- **Crash handling**: crash reports with the user name redacted, and a notice after an unclean exit.
-- **Temperatures page** and `kb sys temps`: CPU, GPU, drives and board where Windows or tools expose them.
-- **App icon and version info**, third-party licence list, SBOM (CycloneDX), SHA-256 checksums, a security policy and a weekly `cargo audit`.
+- **Troubleshooting tools** (`kb diag` lists them, `kb diag <id>` runs one; exit code 0 clean, 1 problems, 2 things to check, 3 could not run): *Why is this PC slow?*, crashes and blue screens (stop codes explained), reliability history, Windows Update troubleshooter, driver check, step-by-step connection test, internet speed test, Wi-Fi signal monitor, printer connection test, drive and battery trends, software problems, running-program signature check, stress test with temperature, memory-diagnostic results. Where Windows gives no data they say "could not check" and why.
+- **Before/after snapshots** (`kb snapshot take|list|diff`): save the state of a PC, change something, save again, see exactly what changed.
+- **Customer summary** (`kb summary`): what was checked, found and done (from the audit log, this PC only) and your notes, in plain language.
+- **Notes per PC** (`kb notes`), kept on the stick with that PC's history.
+- **Offline help** (`kb guide`): 16 step-by-step guides (slow PC, blue screen, no internet, printer, Outlook/Teams and more) linked to the tools that help. Findings link straight to the matching guide.
+- **Toolbox**: finds Process Explorer, Autoruns, TCPView, Process Monitor, RAMMap, smartctl and LibreHardwareMonitor if you copy them next to Kitbag, and starts them. Kitbag does not ship other vendors' tools.
+- **Approved scripts** (`kb fix hash|scripts|script`): your own PowerShell fixes listed in `fixes\fixes.json` run only if their SHA-256 matches, are audited and are blocked by read-only mode. The hash catches edits and corruption; it is not code signing. See `docs/IT-ADMIN.md`.
+- **More fixes**: reset Windows Update components, restart network adapters, resync the clock, restart audio, clear the icon cache, update Defender signatures. **More cleanup**: every Chrome/Edge profile and Firefox, Teams cache, Outlook attachment temp folder.
+- 14 new pages in the app, and the deeper checks appear under the devices, connection, printers, Wi-Fi, drive and battery pages.
 
 ### How to use it
 Install the MSI, or unzip and run `kitbag-<version>.exe` (desktop) or `kb-<version>.exe` (terminal). For complete results right-click and choose **Run as administrator**. The files are not code-signed yet, so Windows SmartScreen may warn: choose **More info**, then **Run anyway**.
 
 ### Good to know
-- Almost everything is read-only. Cleanup and fixes ask first, and read-only mode blocks them.
-- Kitbag only contacts the internet for "Public IP & ISP" and the update check, and only when you ask or turn it on.
-- Domain-joined and Entra machines, non-administrator use and real temperature sensors have not been tested on real hardware yet. Please report anything that looks wrong.
-- The update check reports "not published yet" on 0.3.0 and earlier; it works from this release on.
+- **The new pages in the desktop app have not been looked at on a screen yet.** The Windows test machine has no graphics acceleration, so the window cannot open there; the code compiles and the checks behind every page run, but how the new pages look and behave is untested. Please report anything odd.
+- The tools were run on a GitHub Windows virtual machine, which has no battery, Wi-Fi, printers, temperature sensors or real faults, and no non-administrator run. They have not been tried on real broken PCs.
+- **The new fixes (including the Windows Update reset, which renames two system folders) and the new cleanup targets have never been run.** They ask before running, and read-only mode blocks them.
+- Kitbag contacts the internet only when you click: Public IP & ISP (ipinfo.io), the **connection test** (1.1.1.1, 8.8.8.8, example.com, msftconnecttest.com), the **speed test** (a 25 MB download from speed.cloudflare.com, or `KITBAG_SPEED_URL`), and the update check. All can be switched off with `DisableNetworkLookups`.
+- Snapshots and notes are written to the stick (or the user profile when installed) and are not blocked by read-only mode, because they do not change the PC.
+- Domain-joined and Entra machines are untested, as before.
 
 Licensed under GPL-3.0-or-later.
