@@ -3,6 +3,7 @@
 
 pub mod disk;
 pub mod files;
+pub mod media;
 pub mod net;
 pub mod password;
 pub mod platform;

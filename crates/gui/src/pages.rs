@@ -49,6 +49,8 @@ impl Category {
                 Page::DiskSpace,
                 Page::DiskLarge,
                 Page::DiskDupes,
+                Page::DiskSimilar,
+                Page::DiskBad,
                 Page::DiskCleanup,
                 Page::DiskEmpty,
                 Page::DiskSpeed,
@@ -76,6 +78,8 @@ pub enum Page {
     DiskSpace,
     DiskLarge,
     DiskDupes,
+    DiskSimilar,
+    DiskBad,
     DiskCleanup,
     DiskEmpty,
     DiskSpeed,
@@ -103,6 +107,8 @@ impl Page {
             Page::DiskSpace => "Space analyzer",
             Page::DiskLarge => "Large & old files",
             Page::DiskDupes => "Duplicate finder",
+            Page::DiskSimilar => "Similar pictures",
+            Page::DiskBad => "Damaged & mislabeled",
             Page::DiskCleanup => "Cleanup assistant",
             Page::DiskEmpty => "Empty folders",
             Page::DiskSpeed => "Speed test",
@@ -131,6 +137,8 @@ impl Page {
             Page::DiskSpace => i::CHART_PIE,
             Page::DiskLarge => i::FILE,
             Page::DiskDupes => i::COPY,
+            Page::DiskSimilar => i::IMAGES,
+            Page::DiskBad => i::FILE_X,
             Page::DiskCleanup => i::BROOM,
             Page::DiskEmpty => i::FOLDER_DASHED,
             Page::DiskSpeed => i::GAUGE,
@@ -157,6 +165,8 @@ impl Page {
             Page::DiskVolumes => "Free space on every drive, plus physical drive health.",
             Page::DiskSpace => "See which folders are using the space (like WinDirStat).",
             Page::DiskLarge => "The biggest files, optionally only ones nobody has touched in a long time.",
+            Page::DiskSimilar => "Find pictures that look the same even if resized or re-saved. Read-only.",
+            Page::DiskBad => "Files whose contents do not match their name, and pictures that are damaged.",
             Page::DiskDupes => "Find identical files wasting space. Read-only: you decide what to delete.",
             Page::DiskCleanup => "Clear temp files and caches that are safe to remove.",
             Page::DiskEmpty => "Folders that contain nothing at all.",
@@ -182,6 +192,8 @@ impl Page {
             Page::DiskSpace
                 | Page::DiskLarge
                 | Page::DiskDupes
+                | Page::DiskSimilar
+                | Page::DiskBad
                 | Page::DiskEmpty
                 | Page::DiskSpeed
                 | Page::DiskScan
@@ -202,6 +214,6 @@ mod tests {
             assert_eq!(all.iter().filter(|x| *x == p).count(), 1, "{p:?} listed twice");
             assert!(p.category().is_some());
         }
-        assert_eq!(all.len(), 21); // everything except Home
+        assert_eq!(all.len(), 23); // everything except Home
     }
 }

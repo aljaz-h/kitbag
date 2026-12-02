@@ -25,6 +25,8 @@ search box). The CLI uses the same groups as subcommands.
 | | Space analyzer (folder sizes) | `kb disk tree C:\Users -d 3` |
 | | Large & old files | `kb disk large C:\ --min-mb 500`, `kb disk old C:\ --days 365` |
 | | Duplicate finder (read-only) | `kb disk dupes D:\ --min-mb 5` |
+| | Similar pictures (resized/re-saved copies) | `kb disk similar D:\Photos` |
+| | Damaged & mislabeled files | `kb disk bad D:\` |
 | | Cleanup assistant (temp, caches) | `kb disk cleanup` (dry run), `kb disk cleanup user-temp --apply` |
 | | Empty folders | `kb disk empty D:\` |
 | | Speed test | `kb disk speed D:\ --mb 512` |
@@ -56,7 +58,7 @@ Run the tests: `cargo test --workspace`
 - Everything is read-only except the Cleanup assistant. It only empties known temp/cache
   folders, never follows symlinks/junctions, never touches a drive root, and always asks
   for confirmation (GUI dialog, or `--apply` plus typing YES in the CLI).
-- Duplicate finder, empty folders, large files and the read-error scan never modify anything.
+- Duplicate finder, similar pictures, damaged-file check, empty folders, large files and the read-error scan never modify anything.
 - The speed test writes one temp file in the folder you pick and removes it afterwards.
 
 ## Limits you should know about

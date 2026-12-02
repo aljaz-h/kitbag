@@ -269,6 +269,72 @@ impl App {
     }
 
     // ------------------------------------------------------------ empty folders
+    pub(crate) fn ui_disk_similar(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+        theme::card(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.label(theme::muted("Strictness"));
+                ui.add(egui::Slider::new(&mut self.similar_dist, 0..=12).text("0 = same look, 12 = loosely similar"));
+            });
+            if self.run_button(ui, "Find similar pictures") {
+                let path = self.target_path();
+                let d = self.similar_dist;
+                self.spawn(ctx, "Comparing pictures", move |p| {
+                    Msg::Similar(kitbag_core::media::find_similar_images(&path, d, p))
+                });
+            }
+            ui.label(theme::muted("Reads JPG, PNG, GIF, BMP and WebP. Nothing is deleted; you decide what to keep."));
+        });
+        let Some(r) = &self.similar else { return };
+        let mut note = format!("{} pictures checked, {} group(s) of look-alikes", r.images_checked, r.groups.len());
+        if r.unreadable > 0 {
+            note.push_str(&format!(", {} could not be opened (see Damaged & mislabeled)", r.unreadable));
+        }
+        if r.truncated {
+            note.push_str(". Limit of 20,000 pictures reached; pick a smaller folder.");
+        }
+        ui.label(theme::muted(note));
+        if r.groups.is_empty() {
+            empty_note(ui, "No similar pictures found.");
+        }
+        for g in r.groups.iter().take(200) {
+            theme::card(ui, |ui| {
+                for (i, img) in g.images.iter().enumerate() {
+                    ui.horizontal(|ui| {
+                        open_button(ui, &img.path);
+                        let tag = if i == 0 { "largest" } else { "" };
+                        ui.label(format!("{}x{}  {}", img.width, img.height, human_bytes(img.size)));
+                        ui.label(theme::muted(tag));
+                        ui.label(&img.path);
+                    });
+                }
+            });
+        }
+    }
+
+    pub(crate) fn ui_disk_bad(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+        if self.run_button(ui, "Check files") {
+            let path = self.target_path();
+            self.spawn(ctx, "Checking files", move |p| Msg::Bad(kitbag_core::media::find_bad_files(&path, p)));
+        }
+        ui.label(theme::muted("Checks pictures, PDFs, Office files, zip/7z/rar archives and programs."));
+        match &self.bad_files {
+            Some(v) if v.is_empty() => empty_note(ui, "Nothing suspicious found."),
+            Some(v) => {
+                ui.label(theme::muted(format!("{} problem file(s)", v.len())));
+                theme::card(ui, |ui| {
+                    for f in v.iter().take(1000) {
+                        ui.horizontal(|ui| {
+                            open_button(ui, &f.path);
+                            ui.label(theme::warn_text(&f.detail));
+                            ui.label(&f.path);
+                        });
+                    }
+                });
+            }
+            None => {}
+        }
+    }
+
     pub(crate) fn ui_disk_empty(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         if self.run_button(ui, "Find empty folders") {
             let path = self.target_path();

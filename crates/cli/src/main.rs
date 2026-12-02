@@ -130,6 +130,15 @@ enum DiskCmd {
     },
     /// Empty folders
     Empty { path: PathBuf },
+    /// Pictures that look alike (resized or re-saved copies)
+    Similar {
+        path: PathBuf,
+        /// 0 = same look ... 12 = loosely similar
+        #[arg(short, long, default_value_t = 5)]
+        distance: u32,
+    },
+    /// Files whose contents do not match their extension, and damaged pictures
+    Bad { path: PathBuf },
     /// Duplicate files
     Dupes {
         path: PathBuf,
@@ -417,6 +426,31 @@ fn disk_cmd(cmd: DiskCmd, j: bool) -> Result<(), String> {
         DiskCmd::Old { path, days, min_mb, top } => {
             let f = FileFilter { min_size: min_mb * 1_048_576, older_than_days: Some(days), extension: None };
             print_found(disk::find_files(&path, &f, top, &p), j)
+        }
+        DiskCmd::Similar { path, distance } => {
+            let r = kitbag_core::media::find_similar_images(&path, distance, &p);
+            if j {
+                return json(&r);
+            }
+            for (n, g) in r.groups.iter().enumerate() {
+                println!("Group {}:", n + 1);
+                for i in &g.images {
+                    println!("  {}x{}  {}  {}", i.width, i.height, kitbag_core::system::human_bytes(i.size), i.path);
+                }
+            }
+            println!("{} picture(s) checked, {} group(s), {} unreadable", r.images_checked, r.groups.len(), r.unreadable);
+            Ok(())
+        }
+        DiskCmd::Bad { path } => {
+            let v = kitbag_core::media::find_bad_files(&path, &p);
+            if j {
+                return json(&v);
+            }
+            for b in &v {
+                println!("{}: {}", b.path, b.detail);
+            }
+            println!("{} problem file(s)", v.len());
+            Ok(())
         }
         DiskCmd::Empty { path } => {
             let e = disk::find_empty_dirs(&path, &p);

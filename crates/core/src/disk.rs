@@ -46,21 +46,21 @@ impl Progress {
     pub fn skipped(&self) -> u64 {
         self.skipped.load(Ordering::Relaxed)
     }
-    fn skip(&self) {
+    pub(crate) fn skip(&self) {
         self.skipped.fetch_add(1, Ordering::Relaxed);
     }
-    fn tick(&self, bytes: u64) {
+    pub(crate) fn tick(&self, bytes: u64) {
         self.items.fetch_add(1, Ordering::Relaxed);
         self.bytes.fetch_add(bytes, Ordering::Relaxed);
     }
-    fn add_bytes(&self, bytes: u64) {
+    pub(crate) fn add_bytes(&self, bytes: u64) {
         self.bytes.fetch_add(bytes, Ordering::Relaxed);
     }
 }
 
 /// Walk everything under `root`, skipping symlinks/junctions (avoids loops and
 /// double counting). The callback gets each entry and whether it is a directory.
-fn walk_entries(root: &Path, p: &Progress, f: &mut dyn FnMut(&fs::DirEntry, bool)) {
+pub(crate) fn walk_entries(root: &Path, p: &Progress, f: &mut dyn FnMut(&fs::DirEntry, bool)) {
     let mut stack = vec![root.to_path_buf()];
     while let Some(dir) = stack.pop() {
         if p.is_cancelled() {
