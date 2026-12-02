@@ -85,7 +85,16 @@ pub fn parse_devices(json: &str) -> Result<DevicesReport, String> {
         .iter()
         .map(|p| {
             let code = p["Code"].as_u64().unwrap_or(0) as u32;
-            ProblemDevice { name: jstr(p, "Name"), class: jstr(p, "Class"), code, explanation: explain_code(code).into(), device_id: jstr(p, "Id") }
+            let id = jstr(p, "Id");
+            let mut name = jstr(p, "Name");
+            if name.trim().is_empty() {
+                name = if id.is_empty() { "Unnamed device".into() } else { format!("Unnamed device ({id})") };
+            }
+            let mut class = jstr(p, "Class");
+            if class.is_empty() {
+                class = "unknown type".into();
+            }
+            ProblemDevice { name, class, code, explanation: explain_code(code).into(), device_id: id }
         })
         .collect();
     let oldest_drivers = list_of(v, "Drivers")
@@ -112,6 +121,13 @@ mod tests {
         assert_eq!(r.problems[0].code, 28);
         assert!(r.problems[0].explanation.contains("No driver"));
         assert_eq!(r.oldest_drivers[0].date, "2012-03-04");
+    }
+
+    #[test]
+    fn unnamed_device_and_empty_object_fields() {
+        let r = parse_devices(r#"{"Problems":[{"Name":{},"Class":{},"Code":28,"Id":"ROOT\\X"}],"Drivers":[]}"#).unwrap();
+        assert!(r.problems[0].name.starts_with("Unnamed device"));
+        assert_eq!(r.problems[0].class, "unknown type");
     }
 
     #[test]

@@ -6,16 +6,18 @@ pub enum Category {
     System,
     Network,
     Disk,
+    Security,
     Utilities,
     Fix,
     Reports,
 }
 
 impl Category {
-    pub const ALL: [Category; 6] = [
+    pub const ALL: [Category; 7] = [
         Category::System,
         Category::Network,
         Category::Disk,
+        Category::Security,
         Category::Utilities,
         Category::Fix,
         Category::Reports,
@@ -26,6 +28,7 @@ impl Category {
             Category::System => "System",
             Category::Network => "Network",
             Category::Disk => "Disk & Storage",
+            Category::Security => "Security",
             Category::Utilities => "Utilities",
             Category::Fix => "Fix it",
             Category::Reports => "Reports",
@@ -38,6 +41,7 @@ impl Category {
             Category::System => i::MONITOR,
             Category::Network => i::GLOBE,
             Category::Disk => i::HARD_DRIVES,
+            Category::Security => i::SHIELD_CHECK,
             Category::Utilities => i::WRENCH,
             Category::Fix => i::FIRST_AID_KIT,
             Category::Reports => i::FILE_TEXT,
@@ -46,8 +50,8 @@ impl Category {
 
     pub fn pages(self) -> &'static [Page] {
         match self {
-            Category::System => &[Page::SysOverview, Page::SysProcs, Page::SysStartup, Page::SysEvents, Page::SysServices, Page::SysHardware, Page::SysBattery],
-            Category::Network => &[Page::NetDoctor, Page::NetTrace, Page::NetDns, Page::NetPublicIp, Page::NetPorts, Page::NetListen, Page::NetWifi, Page::NetShares],
+            Category::System => &[Page::SysOverview, Page::SysProcs, Page::SysStartup, Page::SysEvents, Page::SysServices, Page::SysHardware, Page::SysBattery, Page::SysDevices, Page::SysPrinters, Page::SysSoftware],
+            Category::Network => &[Page::NetDoctor, Page::NetTrace, Page::NetPing, Page::NetDns, Page::NetPublicIp, Page::NetPorts, Page::NetListen, Page::NetWifi, Page::NetShares],
             Category::Disk => &[
                 Page::DiskVolumes,
                 Page::DiskSmart,
@@ -63,6 +67,7 @@ impl Category {
                 Page::DiskLongPaths,
                 Page::DiskPerms,
             ],
+            Category::Security => &[Page::SysSecurity, Page::SysAccounts],
             Category::Utilities => &[Page::UtilHash, Page::UtilSubnet, Page::UtilPass],
             Category::Fix => &[Page::FixIt],
             Category::Reports => &[Page::Report],
@@ -80,8 +85,14 @@ pub enum Page {
     SysServices,
     SysHardware,
     SysBattery,
+    SysDevices,
+    SysPrinters,
+    SysSoftware,
+    SysSecurity,
+    SysAccounts,
     NetDoctor,
     NetTrace,
+    NetPing,
     NetDns,
     NetPorts,
     NetListen,
@@ -119,8 +130,14 @@ impl Page {
             Page::SysServices => "Services",
             Page::SysHardware => "Hardware inventory",
             Page::SysBattery => "Battery health",
+            Page::SysDevices => "Problem devices",
+            Page::SysPrinters => "Printers",
+            Page::SysSoftware => "Software & updates",
+            Page::SysSecurity => "Security check",
+            Page::SysAccounts => "Accounts & admins",
             Page::NetDoctor => "Network doctor",
             Page::NetTrace => "Traceroute",
+            Page::NetPing => "Ping graph",
             Page::NetDns => "DNS lookup",
             Page::NetPorts => "Port scanner",
             Page::NetListen => "Listening ports",
@@ -159,8 +176,14 @@ impl Page {
             Page::SysServices => i::GEAR_SIX,
             Page::SysHardware => i::DESKTOP_TOWER,
             Page::SysBattery => i::BATTERY_HIGH,
+            Page::SysDevices => i::USB,
+            Page::SysPrinters => i::PRINTER,
+            Page::SysSoftware => i::PACKAGE,
+            Page::SysSecurity => i::SHIELD_CHECK,
+            Page::SysAccounts => i::USERS,
             Page::NetDoctor => i::STETHOSCOPE,
             Page::NetTrace => i::SIGNPOST,
+            Page::NetPing => i::PULSE,
             Page::NetDns => i::GLOBE,
             Page::NetPorts => i::PLUGS_CONNECTED,
             Page::NetListen => i::PLUGS,
@@ -195,10 +218,16 @@ impl Page {
             Page::SysStartup => "Programs that launch when Windows starts, and leftovers whose program is gone.",
             Page::SysServices => "Windows services, with automatic ones that are not running highlighted. Read only.",
             Page::SysHardware => "Model, serial number, BIOS, CPU, memory modules and graphics, ready to paste into a ticket.",
+            Page::SysDevices => "Devices Windows flags with an error (the yellow ! in Device Manager) and the oldest drivers.",
+            Page::SysPrinters => "Installed printers, their status and queued jobs.",
+            Page::SysSoftware => "Everything installed, and which programs have newer versions available (winget).",
+            Page::SysSecurity => "Antivirus, firewall, encryption, updates, activation and more on one page.",
+            Page::SysAccounts => "Local user accounts, who is an administrator, and risky settings.",
             Page::SysBattery => "How much charge the battery holds now compared with when it was new.",
             Page::SysEvents => "Recent crashes and errors from the Windows logs, grouped and explained.",
             Page::SysProcs => "Which programs use the most memory, and which are hammering the disk.",
             Page::NetDoctor => "Checks connectivity layer by layer and explains where it breaks.",
+            Page::NetPing => "Ping a host continuously and watch for drops and spikes.",
             Page::NetTrace => "See every router between this PC and a destination, and where traffic stops.",
             Page::NetDns => "Resolve a hostname through this machine's own resolver.",
             Page::NetPublicIp => "The address the internet sees for this connection, and who your ISP is.",
@@ -260,6 +289,6 @@ mod tests {
             assert_eq!(all.iter().filter(|x| *x == p).count(), 1, "{p:?} listed twice");
             assert!(p.category().is_some());
         }
-        assert_eq!(all.len(), 33); // everything except Home
+        assert_eq!(all.len(), 39); // everything except Home
     }
 }

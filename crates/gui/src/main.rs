@@ -8,7 +8,9 @@ mod ui_home;
 mod ui_net;
 mod ui_sys;
 mod ui_util;
+mod export;
 mod ui_win;
+mod ui_win2;
 
 use eframe::egui::{self, RichText};
 use kitbag_core::disk::{self, CleanupStats, CleanupTarget, DirNode, DupGroup, FoundFile, Progress, ReadScanReport, SpeedResult, VolumeInfo};
@@ -38,6 +40,12 @@ enum Msg {
     Large(Vec<FoundFile>),
     Dupes(Vec<DupGroup>),
     Empty(Vec<String>),
+    Security(Result<Vec<kitbag_core::security::SecurityCheck>, String>),
+    Accounts(Result<kitbag_core::accounts::AccountsReport, String>),
+    Devices(Result<kitbag_core::devices::DevicesReport, String>),
+    Printers(Result<Vec<kitbag_core::printers::PrinterInfo>, String>),
+    Programs(Result<Vec<kitbag_core::software::Program>, String>),
+    Updates(Result<Vec<kitbag_core::software::Update>, String>),
     Battery(Result<kitbag_core::battery::BatteryInfo, String>),
     Services(Result<Vec<kitbag_core::services::ServiceInfo>, String>),
     Hardware(Result<kitbag_core::hardware::Inventory, String>),
@@ -108,6 +116,17 @@ struct App {
     cleanup_confirm: bool,
     cleanup_result: Option<CleanupStats>,
     empty_dirs: Option<Vec<String>>,
+    security: Option<Result<Vec<kitbag_core::security::SecurityCheck>, String>>,
+    accounts: Option<Result<kitbag_core::accounts::AccountsReport, String>>,
+    devices: Option<Result<kitbag_core::devices::DevicesReport, String>>,
+    printers: Option<Result<Vec<kitbag_core::printers::PrinterInfo>, String>>,
+    programs: Option<Result<Vec<kitbag_core::software::Program>, String>>,
+    updates: Option<Result<Vec<kitbag_core::software::Update>, String>>,
+    software_filter: String,
+    ping_host: String,
+    ping_running: Arc<std::sync::atomic::AtomicBool>,
+    ping_samples: Arc<std::sync::Mutex<Vec<Option<f64>>>>,
+    export_msg: Option<Result<std::path::PathBuf, String>>,
     battery: Option<Result<kitbag_core::battery::BatteryInfo, String>>,
     services: Option<Result<Vec<kitbag_core::services::ServiceInfo>, String>>,
     services_filter: String,
@@ -211,6 +230,17 @@ impl App {
             cleanup_confirm: false,
             cleanup_result: None,
             empty_dirs: None,
+            security: None,
+            accounts: None,
+            devices: None,
+            printers: None,
+            programs: None,
+            updates: None,
+            software_filter: String::new(),
+            ping_host: "1.1.1.1".into(),
+            ping_running: Arc::new(std::sync::atomic::AtomicBool::new(false)),
+            ping_samples: Arc::new(std::sync::Mutex::new(Vec::new())),
+            export_msg: None,
             battery: None,
             services: None,
             services_filter: String::new(),
@@ -264,6 +294,7 @@ impl App {
                 Page::DiskSpace => self.start_tree(ctx),
                 Page::DiskCleanup => self.start_measure_cleanup(ctx),
                 Page::Report => self.start_report(ctx),
+                Page::NetPing => self.start_ping(ctx),
                 Page::DiskVolumes => self.start_health(ctx),
                 _ => {}
             }
@@ -320,6 +351,12 @@ impl App {
                 Msg::Large(l) => self.large = Some(l),
                 Msg::Dupes(d) => self.dupes = Some(d),
                 Msg::Empty(e) => self.empty_dirs = Some(e),
+                Msg::Security(r) => self.security = Some(r),
+                Msg::Accounts(r) => self.accounts = Some(r),
+                Msg::Devices(r) => self.devices = Some(r),
+                Msg::Printers(r) => self.printers = Some(r),
+                Msg::Programs(r) => self.programs = Some(r),
+                Msg::Updates(r) => self.updates = Some(r),
                 Msg::Battery(r) => self.battery = Some(r),
                 Msg::Services(r) => self.services = Some(r),
                 Msg::Hardware(r) => self.hardware = Some(r),
@@ -465,6 +502,12 @@ impl eframe::App for App {
                         Page::NetShares => self.ui_net_shares(ui, ctx),
                         Page::DiskVolumes => self.ui_disk_volumes(ui, ctx),
                         Page::DiskSmart => self.ui_disk_smart(ui, ctx),
+                        Page::SysSecurity => self.ui_sys_security(ui, ctx),
+                        Page::SysAccounts => self.ui_sys_accounts(ui, ctx),
+                        Page::SysDevices => self.ui_sys_devices(ui, ctx),
+                        Page::SysPrinters => self.ui_sys_printers(ui, ctx),
+                        Page::SysSoftware => self.ui_sys_software(ui, ctx),
+                        Page::NetPing => self.ui_net_ping(ui, ctx),
                         Page::SysServices => self.ui_sys_services(ui, ctx),
                         Page::SysHardware => self.ui_sys_hardware(ui, ctx),
                         Page::SysBattery => self.ui_sys_battery(ui, ctx),
@@ -490,6 +533,7 @@ impl eframe::App for App {
                         Page::UtilPass => self.ui_util_pass(ui),
                         Page::Report => self.ui_util_report(ui, ctx),
                     }
+                    self.export_bar(ui, ctx);
                 });
             });
 

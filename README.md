@@ -20,11 +20,17 @@ search box). The CLI uses the same groups as subcommands.
 | | Services; automatic-but-stopped highlighted (Windows) | `kb sys services` |
 | | Hardware inventory: model, serial, BIOS, RAM, GPU (Windows) | `kb sys hardware` |
 | | Battery health (Windows laptops) | `kb sys battery` |
+| | Problem devices and oldest drivers (Windows) | `kb sys devices` |
+| | Printers, status and queued jobs (Windows) | `kb sys printers` |
+| | Installed software, and updates via winget (Windows) | `kb sys software`, `kb sys software --updates` |
+| Security | Security health check: antivirus, firewall, BitLocker, updates, activation, Secure Boot, TPM (Windows) | `kb sys security` |
+| | Local accounts and administrators (Windows) | `kb sys accounts` |
 | Network | Network doctor (IP -> DNS -> HTTPS + diagnosis) | `kb net doctor` |
 | | Listening ports and the program behind each (Windows) | `kb net listen` |
 | | Wi-Fi diagnostics: signal, channel, crowding (Windows) | `kb net wifi` |
 | | Public IP address and ISP (asks ipinfo.io) | `kb net ip` |
 | | Traceroute (where traffic stops) | `kb net trace example.com` |
+| | Ping graph: live latency, loss and jitter | `kb net ping 1.1.1.1 --count 30` |
 | | DNS lookup | `kb net dns example.com` |
 | | Port scanner | `kb net port host 80,443,8000-8010` |
 | | Mapped drives (Windows) | `kb net shares` |
@@ -47,6 +53,19 @@ search box). The CLI uses the same groups as subcommands.
 | | Password generator | `kb util pass -l 20` |
 | Fix it | One-click fixes: flush DNS, reset Winsock/TCP-IP, restart Explorer, clear print queue, sfc, DISM (Windows, confirms first, most need admin) | `kb fix list`, `kb fix run flush-dns` |
 | Reports | Ticket report (system + volumes + network) | `kb report -o report.txt` |
+
+## Download
+
+Every push is built and tested on a real Windows machine by GitHub Actions. Open the
+**Actions** tab, pick the latest run and download the `kitbag-windows-x64` artifact: a zip with
+`kitbag.exe` (GUI) and `kb.exe` (terminal). Pushing a tag such as `v0.1.0` also publishes it
+as a GitHub Release. Nothing needs installing; run as administrator for the full results.
+
+## Saving and sharing results
+
+Every page that shows results has a bar at the bottom: **Save as text**, **Save as web page**
+and **Copy**. Files go in a `kitbag-reports` folder next to the program (so they travel with a
+USB stick), or in Documents if that folder is read-only.
 
 ## Build (on Windows)
 

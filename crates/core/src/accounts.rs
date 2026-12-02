@@ -109,6 +109,14 @@ mod tests {
        {"Name":"Guest","Enabled":false,"LastLogon":null,"PasswordRequired":false,"PasswordLastSet":null}]}"#;
 
     #[test]
+    fn empty_object_last_logon_means_never() {
+        let j = r#"{"Admins":[],"Users":[{"Name":"Dana","Enabled":true,"LastLogon":{},"PasswordRequired":true,"PasswordLastSet":{}}]}"#;
+        let r = parse_accounts(j, "2026-12-02").unwrap();
+        assert_eq!(r.accounts[0].last_logon, "");
+        assert!(r.accounts[0].warnings.iter().any(|w| w.contains("never signed in")));
+    }
+
+    #[test]
     fn finds_admins_and_warnings() {
         let r = parse_accounts(SAMPLE, "2026-12-02").unwrap();
         assert_eq!(r.accounts.len(), 4);

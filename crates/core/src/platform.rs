@@ -225,6 +225,8 @@ pub(crate) fn jstr(v: &serde_json::Value, k: &str) -> String {
     match v.get(k) {
         Some(serde_json::Value::String(s)) => s.clone(),
         Some(serde_json::Value::Null) | None => String::new(),
+        // PowerShell serialises "nothing" as {} in some cases; never show that to the user.
+        Some(serde_json::Value::Object(_)) | Some(serde_json::Value::Array(_)) => String::new(),
         Some(o) => o.to_string(),
     }
 }
