@@ -2,6 +2,22 @@
 //! (and any future frontend) share exactly the same tools.
 
 pub mod audit;
+pub mod connect;
+pub mod crashes;
+pub mod diag;
+pub mod drivers;
+pub mod memdiag;
+pub mod printfix;
+pub mod procsig;
+pub mod reliability;
+pub mod slow;
+pub mod softissues;
+pub mod speed;
+pub mod store;
+pub mod stress;
+pub mod trends;
+pub mod winupdate;
+pub mod wifimon;
 pub mod battery;
 pub mod compliance;
 pub mod crash;

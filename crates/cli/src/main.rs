@@ -67,6 +67,11 @@ enum Cmd {
         #[arg(long)]
         out: Option<std::path::PathBuf>,
     },
+    /// Troubleshooting tools: `kb diag` lists them, `kb diag slow` runs one (exit code 0 clean, 1 problems, 2 things to check, 3 could not run)
+    Diag {
+        /// Tool id, e.g. slow, crashes, connect. Leave out to list them
+        tool: Option<String>,
+    },
     /// Can Kitbag do its job here? Administrator rights, PowerShell, folders, proxy, policy
     Selfcheck,
     /// Look for a newer version (reads one small file; never downloads or installs anything)
@@ -356,6 +361,37 @@ fn run(cli: Cli) -> Result<(), String> {
                 std::process::exit(code as i32);
             }
             Ok(())
+        }
+        Cmd::Diag { tool } => {
+            let Some(id) = tool else {
+                for t in kitbag_core::diag::TOOLS {
+                    println!("{:<12} {}{}", t.id, t.title, if t.network { "  (uses the internet)" } else { "" });
+                }
+                return Ok(());
+            };
+            let progress = kitbag_core::disk::Progress::new();
+            match kitbag_core::diag::run(&id, &progress) {
+                Ok(r) => {
+                    if j {
+                        json(&r)?;
+                    } else {
+                        print!("{}", r.to_text());
+                    }
+                    let code = match r.worst() {
+                        kitbag_core::diag::Severity::Bad => 1,
+                        kitbag_core::diag::Severity::Warn => 2,
+                        _ => 0,
+                    };
+                    if code != 0 {
+                        std::process::exit(code);
+                    }
+                    Ok(())
+                }
+                Err(e) => {
+                    eprintln!("{e}");
+                    std::process::exit(3);
+                }
+            }
         }
         Cmd::Selfcheck => {
             let r = kitbag_core::selfcheck::run();

@@ -98,6 +98,20 @@ jobs:
           & ./target/release/kb.exe --json compliance 2>&1 | Select-String -Pattern '"id"|"state"|"value"|"outcome"' | Select-Object -First 160
           Write-Host "=============== kb audit show"
           & ./target/release/kb.exe audit show 2>&1
+      - name: Troubleshooting tools (full output, never fails the build)
+        shell: pwsh
+        continue-on-error: true
+        env:
+          KITBAG_STRESS_SECS: "5"
+          KITBAG_STRESS_MB: "32"
+        run: |
+          $ids = (& ./target/release/kb.exe diag) | ForEach-Object { ($_ -split '\s+')[0] } | Where-Object { $_ }
+          foreach ($id in $ids) {
+            Write-Host "=============== kb diag $id"
+            $sw = [Diagnostics.Stopwatch]::StartNew()
+            & ./target/release/kb.exe diag $id 2>&1
+            Write-Host ("exit code: {0}, {1:N1} s" -f $LASTEXITCODE, $sw.Elapsed.TotalSeconds)
+          }
       - name: Build and test the installer (MSI)
         shell: pwsh
         env:
