@@ -29,3 +29,7 @@ pub mod security;
 pub mod software;
 pub mod timefmt;
 pub mod export;
+pub mod hosts;
+pub mod lan;
+pub mod tasks;
+pub mod healthreport;

@@ -44,6 +44,8 @@ enum Cmd {
         #[command(subcommand)]
         cmd: FixCmd,
     },
+    /// Full health check: storage, memory, security, updates, battery, start-up, services, errors
+    Health,
     /// Full report (system + volumes + network) as text or JSON
     Report {
         /// Write to this file instead of stdout
@@ -78,6 +80,12 @@ enum SysCmd {
     Startup,
     /// Battery wear and health (laptops)
     Battery,
+    /// Scheduled tasks: what runs by itself and whether it works (non-Microsoft by default)
+    Tasks {
+        /// Include Microsoft's own tasks (slower)
+        #[arg(long)]
+        all: bool,
+    },
     /// Security health check: antivirus, firewall, encryption, updates, activation
     Security,
     /// Local user accounts and administrators
@@ -141,6 +149,10 @@ enum NetCmd {
     Ip,
     /// Which program listens on which TCP port (Windows)
     Listen,
+    /// Find the devices on your local network (Windows, takes 10-25 seconds)
+    Lan,
+    /// Show the hosts file and flag suspicious redirects
+    Hosts,
     /// Test TCP ports, e.g. `kb net port example.com 80,443,8000-8010`
     Port {
         host: String,
@@ -282,6 +294,14 @@ fn run(cli: Cli) -> Result<(), String> {
         Cmd::Disk { cmd } => disk_cmd(cmd, j),
         Cmd::Util { cmd } => util(cmd, j),
         Cmd::Fix { cmd } => fix(cmd, j),
+        Cmd::Health => {
+            let r = kitbag_core::healthreport::run();
+            if j {
+                return json(&r);
+            }
+            print!("{}", r.to_text());
+            Ok(())
+        }
         Cmd::Report { out } => {
             let r = report::build();
             let text = if j { r.to_json() } else { r.to_text() };
@@ -439,6 +459,21 @@ fn sys(cmd: SysCmd, j: bool) -> Result<(), String> {
                 }
                 println!("{} program(s)", v.len());
             }
+            Ok(())
+        }
+        SysCmd::Tasks { all } => {
+            let v = kitbag_core::tasks::list(all)?;
+            if j {
+                return json(&v);
+            }
+            for t in &v {
+                let flag = if t.suspicious { "CHECK " } else if t.problem { "FAILED" } else { "      " };
+                println!("{flag} {}{}  [{}]  last: {} ({})  next: {}", t.path, t.name, t.state, t.last_run, t.last_result_text, t.next_run);
+                if !t.action.is_empty() {
+                    println!("         runs: {}", t.action);
+                }
+            }
+            println!("\n{} tasks", v.len());
             Ok(())
         }
         SysCmd::Battery => {
@@ -626,6 +661,25 @@ fn network(cmd: NetCmd, j: bool) -> Result<(), String> {
             println!("\nNearby:");
             for n in &r.nearby {
                 println!("  {:<28} ch {:>3}  {}%", n.ssid, n.channel.unwrap_or(0), n.signal_percent.unwrap_or(0));
+            }
+            Ok(())
+        }
+        NetCmd::Lan => {
+            let r = kitbag_core::lan::scan()?;
+            if j {
+                return json(&r);
+            }
+            print!("{}", r.to_text());
+            Ok(())
+        }
+        NetCmd::Hosts => {
+            let h = kitbag_core::hosts::read()?;
+            if j {
+                return json(&h);
+            }
+            print!("{}", h.to_text());
+            for e in h.suspicious() {
+                println!("\nCheck line {}: {} is sent to {}. If you did not set this up, it may be unwanted.", e.line, e.names.join(", "), e.ip);
             }
             Ok(())
         }
