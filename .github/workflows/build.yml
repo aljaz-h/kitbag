@@ -34,20 +34,29 @@ jobs:
       - name: Package
         shell: pwsh
         run: |
+          # Version comes from the tag (v0.2.0 -> 0.2.0) on release builds, else from Cargo.toml.
+          $cargo = [regex]::Match((Get-Content Cargo.toml -Raw), 'version\s*=\s*"([^"]+)"').Groups[1].Value
+          if ($env:GITHUB_REF -like 'refs/tags/v*') {
+            $ver = $env:GITHUB_REF_NAME.TrimStart('v')
+            if ($ver -ne $cargo) { Write-Host "::warning::Tag is v$ver but Cargo.toml says $cargo, so the program will report $cargo." }
+          } else { $ver = $cargo }
+          Write-Host "Packaging version $ver"
           New-Item -ItemType Directory -Force dist | Out-Null
-          Copy-Item target/release/kitbag.exe dist/
-          Copy-Item target/release/kb.exe dist/
+          Copy-Item target/release/kitbag.exe "dist/kitbag-$ver.exe"
+          Copy-Item target/release/kb.exe "dist/kb-$ver.exe"
           Copy-Item README.md, LICENSE dist/
-          Compress-Archive -Path dist/* -DestinationPath kitbag-windows-x64.zip -Force
+          $zip = "kitbag-$ver-windows-x64.zip"
+          Compress-Archive -Path dist/* -DestinationPath $zip -Force
+          "ZIP_NAME=$zip" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
       - uses: actions/upload-artifact@v4
         with:
-          name: kitbag-windows-x64
-          path: kitbag-windows-x64.zip
+          name: ${{ env.ZIP_NAME }}
+          path: ${{ env.ZIP_NAME }}
       - name: Publish release (tags only)
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: kitbag-windows-x64.zip
+          files: ${{ env.ZIP_NAME }}
           body_path: RELEASE_NOTES.md
           generate_release_notes: true
         env:

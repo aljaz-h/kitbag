@@ -18,7 +18,7 @@ One small file, nothing to install: diagnose slow PCs, flaky networks, failing d
 
 ## Why Kitbag
 
-- **Portable.** `kitbag.exe` (desktop app) and `kb.exe` (terminal) are single files. Put them on a USB stick, run them on any Windows PC. No installer, no Visual C++ runtime needed.
+- **Portable.** `kitbag-<version>.exe` (desktop app) and `kb-<version>.exe` (terminal) are single files. Put them on a USB stick, run them on any Windows PC. No installer, no Visual C++ runtime needed.
 - **Explains, not just dumps.** Results come with plain-language verdicts: "Traffic stops after hop 4", "3 sectors remapped: the surface is wearing out", "The PC shut down without a clean shutdown".
 - **Safe by default.** Almost everything is read-only. The few tools that change anything ask first.
 - **Private.** Kitbag never phones home. One tool (public IP lookup) contacts the internet, and only when you click it.
@@ -94,8 +94,8 @@ The desktop app groups everything in a sidebar (only the group you are working i
 
 ## Download
 
-1. Go to the [latest release](https://github.com/aljaz-h/kitbag/releases/latest) and download `kitbag-windows-x64.zip`.
-2. Unzip it and run `kitbag.exe`. For complete results (BitLocker, event logs, SMART, fixes) right-click it and choose **Run as administrator**.
+1. Go to the [latest release](https://github.com/aljaz-h/kitbag/releases/latest) and download `kitbag-<version>-windows-x64.zip`.
+2. Unzip it and run `kitbag-<version>.exe` (for example `kitbag-0.2.0.exe`). For complete results (BitLocker, event logs, SMART, fixes) right-click it and choose **Run as administrator**.
 
 Windows SmartScreen may warn about an unknown publisher because the program is not code-signed. Choose **More info**, then **Run anyway**.
 
