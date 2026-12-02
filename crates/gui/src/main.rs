@@ -4,6 +4,7 @@
 mod charts;
 mod table;
 mod ui_new;
+mod ui_support;
 mod pages;
 mod theme;
 mod ui_disk;
@@ -54,6 +55,8 @@ enum Msg {
     Hardware(Result<kitbag_core::hardware::Inventory, String>),
     PublicIp(Result<kitbag_core::publicip::PublicIp, String>),
     Tasks(Result<Vec<kitbag_core::tasks::TaskInfo>, String>),
+    /// A background job panicked; the text is the panic message.
+    Failed(String),
     Lan(Result<kitbag_core::lan::ScanResult, String>),
     Startup(Result<Vec<kitbag_core::startup::StartupItem>, String>),
     Events(Result<Vec<kitbag_core::eventlog::EventItem>, String>),
@@ -79,6 +82,8 @@ struct App {
     palette_open: bool,
     palette_query: String,
     palette_sel: usize,
+    prev_crash: Option<ui_support::PrevCrash>,
+    page_error: Option<(Page, String)>,
 
     tx: Sender<Msg>,
     rx: Receiver<Msg>,
@@ -214,6 +219,8 @@ impl App {
             palette_open: false,
             palette_query: String::new(),
             palette_sel: 0,
+            prev_crash: ui_support::PrevCrash::detect(),
+            page_error: None,
             tx,
             rx,
             busy: false,
@@ -354,6 +361,8 @@ impl App {
             let _ = self.settings.save();
         }
         self.page = page;
+        self.page_error = None;
+        kitbag_core::crash::set_context(&format!("page: {}", page.title()));
         self.open_cat = page.category();
         self.status.clear();
     }
@@ -370,11 +379,20 @@ impl App {
         self.progress = prog.clone();
         let tx = self.tx.clone();
         let ctx = ctx.clone();
-        std::thread::spawn(move || {
-            let msg = job(&prog);
+        let label = name.to_string();
+        kitbag_core::crash::log(&format!("start: {label}"));
+        let started = std::thread::Builder::new().name(format!("job: {label}")).spawn(move || {
+            let msg = match kitbag_core::crash::guard(|| job(&prog)) {
+                Ok(m) => m,
+                Err(e) => Msg::Failed(format!("{label} failed: {e}")),
+            };
             let _ = tx.send(msg);
             ctx.request_repaint();
         });
+        if started.is_err() {
+            self.busy = false;
+            self.status = format!("Could not start {name}");
+        }
     }
 
     fn poll(&mut self) {
@@ -412,6 +430,10 @@ impl App {
                 Msg::Hardware(r) => self.hardware = Some(r),
                 Msg::PublicIp(r) => self.public_ip = Some(r),
                 Msg::Tasks(r) => self.tasks = Some(r),
+                Msg::Failed(e) => {
+                    kitbag_core::crash::log(&e);
+                    self.status = e;
+                }
                 Msg::Lan(r) => self.lan = Some(r),
                 Msg::Startup(r) => self.startup = Some(r),
                 Msg::Events(r) => self.events = Some(r),
@@ -552,7 +574,12 @@ impl eframe::App for App {
                     if self.page.uses_path() {
                         self.path_bar(ui);
                     }
-                    match self.page {
+                    if matches!(&self.page_error, Some((p, _)) if *p == self.page) {
+                        self.page_error_card(ui);
+                        return;
+                    }
+                    let page = self.page;
+                    let drawn = kitbag_core::crash::guard(std::panic::AssertUnwindSafe(|| match page {
                         Page::Home => self.ui_home(ui, ctx),
                         Page::SysOverview => self.ui_sys_overview(ui, ctx),
                         Page::SysProcs => self.ui_sys_procs(ui, ctx),
@@ -597,6 +624,10 @@ impl eframe::App for App {
                         Page::SysTasks => self.ui_sys_tasks(ui, ctx),
                         Page::NetLan => self.ui_net_lan(ui, ctx),
                         Page::NetHosts => self.ui_net_hosts(ui, ctx),
+                        Page::Support => self.ui_support(ui, ctx),
+                    }));
+                    if let Err(e) = drawn {
+                        self.page_error = Some((page, e));
                     }
                     self.export_bar(ui, ctx);
                 });
@@ -605,6 +636,12 @@ impl eframe::App for App {
         self.cleanup_confirm_window(ctx);
         self.repair_confirm_window(ctx);
         self.palette_window(ctx);
+        self.crash_window(ctx);
+    }
+
+    fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        kitbag_core::crash::log("clean exit");
+        kitbag_core::crash::session_end();
     }
 }
 
@@ -823,6 +860,14 @@ impl App {
 }
 
 fn main() -> eframe::Result<()> {
+    kitbag_core::crash::install("kitbag", env!("CARGO_PKG_VERSION"));
+    kitbag_core::crash::log(&format!("kitbag {} starting", env!("CARGO_PKG_VERSION")));
+    let app = App::new(); // reads leftovers from an earlier crash
+    kitbag_core::crash::session_begin();
+    if std::env::args().any(|a| a == "--test-crash") {
+        // Used by CI and by people checking that crash reports work.
+        panic!("test crash requested with --test-crash");
+    }
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("Kitbag")
@@ -831,14 +876,26 @@ fn main() -> eframe::Result<()> {
             .with_drag_and_drop(true),
         ..Default::default()
     };
-    eframe::run_native(
+    let result = eframe::run_native(
         "Kitbag",
         options,
-        Box::new(|cc| {
+        Box::new(move |cc| {
             theme::apply(&cc.egui_ctx);
-            let mut app = App::new();
+            let mut app = app;
             app.apply_launch_options(&cc.egui_ctx);
             Ok(Box::new(app))
         }),
-    )
+    );
+    if let Err(e) = &result {
+        // No window could be opened (broken graphics driver, for example).
+        let report = kitbag_core::crash::build_report("startup failure", &e.to_string(), "", "", "main");
+        let saved = kitbag_core::crash::write_report_in(&kitbag_core::crash::crash_dir(), &report);
+        kitbag_core::crash::session_end();
+        let where_ = saved.map(|p| format!("\n\nDetails were saved to:\n{}", p.display())).unwrap_or_default();
+        kitbag_core::crash::fatal_dialog(
+            "Kitbag could not start",
+            &format!("The window could not be opened.\n\n{e}\n\nTry updating your graphics driver.{where_}"),
+        );
+    }
+    result
 }

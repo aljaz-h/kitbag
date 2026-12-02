@@ -73,6 +73,22 @@ pub fn open_in_explorer(path: &Path) {
     }
 }
 
+/// Open a web address in the default browser.
+pub fn open_url(url: &str) {
+    #[cfg(windows)]
+    {
+        let _ = Command::new("explorer").arg(url).spawn();
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let _ = Command::new("open").arg(url).spawn();
+    }
+    #[cfg(all(not(windows), not(target_os = "macos")))]
+    {
+        let _ = Command::new("xdg-open").arg(url).spawn();
+    }
+}
+
 #[derive(Debug, Clone, Serialize, PartialEq)]
 pub struct PhysicalDisk {
     pub name: String,

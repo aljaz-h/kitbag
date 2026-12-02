@@ -2,6 +2,7 @@
 //! (and any future frontend) share exactly the same tools.
 
 pub mod battery;
+pub mod crash;
 pub mod disk;
 pub mod eventlog;
 pub mod files;

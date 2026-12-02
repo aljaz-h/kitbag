@@ -138,6 +138,14 @@ Every page with results has **Save as text**, **Save as web page** and **Copy** 
 - The speed test writes one temporary file in the folder you pick and removes it afterwards.
 - Kitbag never phones home. **Public IP & ISP** (`kb net ip`) asks [ipinfo.io](https://ipinfo.io), so your public address is sent to that service, only when you click it.
 
+## If something goes wrong
+
+- A crash never goes silent. Kitbag saves a plain-text report (version, Windows version, the error, a short log) in a `kitbag-crashes` folder next to the program, with your user name removed from paths.
+- A problem inside one tool or background job shows an error on that page; the rest of the app keeps working.
+- Next start, Kitbag tells you it closed unexpectedly and offers **Show folder**, **Copy report** and **Report on GitHub** (a prefilled issue). Nothing is ever sent automatically.
+- **Reports → Diagnostics & support** lists reports and recent activity. Try it with `kitbag.exe --test-crash`.
+- Releases include `SHA256SUMS.txt` so you can check your download.
+
 ## Known limits
 
 - Most system, security and network tools use Windows features (PowerShell, `netsh`, `winget`) and say so on other systems. They are tested on a GitHub Windows machine on every change, but that machine has no battery, Wi-Fi or physical disks, so **battery, Wi-Fi and the one-click fixes have not been exercised on real hardware yet**. Please report anything that looks wrong.

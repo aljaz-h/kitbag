@@ -271,6 +271,11 @@ enum UtilCmd {
 }
 
 fn main() -> ExitCode {
+    kitbag_core::crash::install("kb", env!("CARGO_PKG_VERSION"));
+    kitbag_core::crash::set_console(true);
+    if std::env::args().any(|a| a == "--test-crash") {
+        panic!("test crash requested with --test-crash");
+    }
     let cli = Cli::parse();
     match run(cli) {
         Ok(()) => ExitCode::SUCCESS,

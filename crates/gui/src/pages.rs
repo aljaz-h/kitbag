@@ -70,7 +70,7 @@ impl Category {
             Category::Security => &[Page::SysSecurity, Page::SysAccounts],
             Category::Utilities => &[Page::UtilHash, Page::UtilSubnet, Page::UtilPass],
             Category::Fix => &[Page::FixIt],
-            Category::Reports => &[Page::HealthCheck, Page::Report],
+            Category::Reports => &[Page::HealthCheck, Page::Report, Page::Support],
         }
     }
 }
@@ -102,6 +102,7 @@ pub enum Page {
     NetShares,
     NetLan,
     NetHosts,
+    Support,
     DiskVolumes,
     DiskSmart,
     DiskSpace,
@@ -137,6 +138,7 @@ impl Page {
             Page::SysTasks => "Scheduled tasks",
             Page::NetLan => "Local network scan",
             Page::NetHosts => "Hosts file",
+            Page::Support => "Diagnostics & support",
             Page::HealthCheck => "Full health check",
             Page::SysDevices => "Problem devices",
             Page::SysPrinters => "Printers",
@@ -200,6 +202,7 @@ impl Page {
             Page::NetShares => i::LINK,
             Page::NetLan => i::DEVICES,
             Page::NetHosts => i::LIST_MAGNIFYING_GLASS,
+            Page::Support => i::LIFEBUOY,
             Page::SysTasks => i::CALENDAR_CHECK,
             Page::HealthCheck => i::HEART_STRAIGHT,
             Page::DiskVolumes => i::HARD_DRIVES,
@@ -248,6 +251,7 @@ impl Page {
             Page::NetPorts => "Check which TCP ports answer on a host.",
             Page::SysTasks => "What runs by itself on a schedule, whether it works, and anything that looks odd.",
             Page::NetLan => "Find every device on your local network, with its name and maker.",
+            Page::Support => "Crash reports, the log, and what to send when something goes wrong.",
             Page::NetHosts => "The hosts file can silently redirect websites. See every entry and what is suspicious.",
             Page::HealthCheck => "One pass over storage, memory, security, updates, battery, start-up, services and errors.",
             Page::NetShares => "Network drives mapped on this PC and whether they are connected.",
@@ -338,7 +342,7 @@ mod tests {
             assert_eq!(all.iter().filter(|x| *x == p).count(), 1, "{p:?} listed twice");
             assert!(p.category().is_some());
         }
-        assert_eq!(all.len(), 43); // everything except Home
+        assert_eq!(all.len(), 44); // everything except Home
     }
 
     #[test]

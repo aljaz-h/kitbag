@@ -10,6 +10,9 @@ on:
 permissions:
   contents: write
 
+env:
+  KITBAG_COMMIT: ${{ github.sha }}
+
 jobs:
   windows:
     name: Windows build and tests
@@ -19,9 +22,25 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - name: Test
-        run: cargo test --workspace
+        run: cargo test --workspace --locked
       - name: Build release
-        run: cargo build --release --workspace
+        run: cargo build --release --workspace --locked
+      - name: Crash handling works (a deliberate crash must leave a report)
+        shell: pwsh
+        run: |
+          foreach ($exe in @('kb', 'kitbag')) {
+            $dir = Join-Path (Resolve-Path target/release) 'kitbag-crashes'
+            Remove-Item $dir -Recurse -Force -ErrorAction SilentlyContinue
+            $p = Start-Process -FilePath "./target/release/$exe.exe" -ArgumentList '--test-crash' -Wait -PassThru
+            Write-Host "$exe exited with $($p.ExitCode)"
+            if ($p.ExitCode -eq 0) { throw "$exe --test-crash should not exit cleanly" }
+            $report = Get-ChildItem $dir -Filter 'crash-*.txt' | Select-Object -First 1
+            if (-not $report) { throw "$exe left no crash report in $dir" }
+            $text = Get-Content $report.FullName -Raw
+            if ($text -notmatch 'test crash requested') { throw "report for $exe has no panic message" }
+            Write-Host $text.Substring(0, [Math]::Min(900, $text.Length))
+          }
+          Remove-Item (Join-Path (Resolve-Path target/release) 'kitbag-crashes') -Recurse -Force -ErrorAction SilentlyContinue
       - name: Smoke test Windows tools (output only, never fails the build)
         shell: pwsh
         continue-on-error: true
@@ -47,6 +66,8 @@ jobs:
           Copy-Item README.md, LICENSE dist/
           $zip = "kitbag-$ver-windows-x64.zip"
           Compress-Archive -Path dist/* -DestinationPath $zip -Force
+          $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
+          "$hash  $zip" | Out-File -FilePath SHA256SUMS.txt -Encoding ascii
           "ZIP_NAME=$zip" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
 
           # Decide whether this run should publish a release.
@@ -74,7 +95,9 @@ jobs:
         with:
           tag_name: ${{ env.RELEASE_TAG }}
           target_commitish: ${{ github.sha }}
-          files: ${{ env.ZIP_NAME }}
+          files: |
+            ${{ env.ZIP_NAME }}
+            SHA256SUMS.txt
           body_path: RELEASE_NOTES.md
           generate_release_notes: true
         env:
@@ -87,4 +110,4 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      - run: cargo test --workspace
+      - run: cargo test --workspace --locked
