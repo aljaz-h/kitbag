@@ -1,23 +1,24 @@
-## Kitbag 0.3.0 - health at a glance, faster navigation, new tools
+## Kitbag 0.4.0 - ready for IT departments
 
 ### What's new
-- **Home health summary:** on start-up Kitbag checks storage, memory, security, updates, start-up programs, services and recent errors, and shows traffic lights with a "needs attention" list. Click any light to open the matching tool.
-- **Full health check** (Reports) and `kb health`: the same check with details, ready to save or copy.
-- **Local network scan** and `kb net lan`: every device on your network with name, maker and MAC address; the router and this PC are marked.
-- **Scheduled tasks** and `kb sys tasks`: what runs on a schedule, failing tasks, and tasks whose command looks odd.
-- **Hosts file viewer** and `kb net hosts`: read-only, flags redirects of well-known sites and security products.
-- **Sortable, filterable tables** for services, start-up programs, listening ports, processes, disk activity and software.
-- **Ctrl+K quick launcher**, **favourites** (star any tool to pin it) and a **recent tools** list.
-- **Icon cards** for hardware inventory, system overview, battery, public IP and Wi-Fi, a redesigned ping graph, live processor and memory graphs, and helpful empty states instead of blank pages.
-- Bigger sidebar text, and the zip and `.exe` files now carry the version in their names.
+- **Compliance check** (Security) and `kb compliance`: 23 facts (BitLocker, TPM, firewall, local admins, certificate expiry, RDP, SMBv1, shares, domain/Entra join and more) judged against a JSON baseline, with pass / fail / unknown results and exit codes for scripts.
+- **MSI installer** with silent install (`msiexec /i ... /qn`), optional PATH entry and clean uninstall. Installed copies keep their data in the user profile, never in Program Files.
+- **Group Policy templates** (ADMX/ADML): read-only mode, update settings, proxy, audit and baseline paths. See `docs/IT-ADMIN.md`.
+- **Read-only mode** that blocks cleanup and fixes in the app and the CLI, plus a **tamper-evident audit log** (`kb audit show`, `kb audit verify`).
+- **Update check** (opt-in, never downloads or installs): `kb update`, or a daily check at start-up if you turn it on.
+- **Proxy support**: policy, setting, environment variables or the Windows proxy; Windows certificate store trusted for inspecting proxies.
+- **Self-check** (Support page, `kb selfcheck`): admin rights, PowerShell mode, writable folders, audit integrity, policy and proxy. Offers a restart as administrator.
+- **Crash handling**: crash reports with the user name redacted, and a notice after an unclean exit.
+- **Temperatures page** and `kb sys temps`: CPU, GPU, drives and board where Windows or tools expose them.
+- **App icon and version info**, third-party licence list, SBOM (CycloneDX), SHA-256 checksums, a security policy and a weekly `cargo audit`.
 
 ### How to use it
-Unzip, then run `kitbag-<version>.exe` (desktop app) or `kb-<version>.exe` (terminal app). For complete results (BitLocker, event logs, SMART, one-click fixes) right-click it and choose **Run as administrator**. Windows SmartScreen may warn about an unknown publisher because the program is not code-signed: choose **More info**, then **Run anyway**.
+Install the MSI, or unzip and run `kitbag-<version>.exe` (desktop) or `kb-<version>.exe` (terminal). For complete results right-click and choose **Run as administrator**. The files are not code-signed yet, so Windows SmartScreen may warn: choose **More info**, then **Run anyway**.
 
 ### Good to know
-- Almost everything is read-only. Cleanup and the one-click fixes ask for confirmation first.
-- Kitbag never phones home. Only "Public IP & ISP" contacts the internet (ipinfo.io), and only when you click it.
-- Battery, Wi-Fi, the one-click fixes and the local network scan have not been tried on real hardware yet. Please report anything that looks wrong.
-- "SMART details" needs `smartctl.exe` from smartmontools (not included): install it, or place it next to the Kitbag `.exe` or in a `tools` folder beside it.
+- Almost everything is read-only. Cleanup and fixes ask first, and read-only mode blocks them.
+- Kitbag only contacts the internet for "Public IP & ISP" and the update check, and only when you ask or turn it on.
+- Domain-joined and Entra machines, non-administrator use and real temperature sensors have not been tested on real hardware yet. Please report anything that looks wrong.
+- The update check reports "not published yet" on 0.3.0 and earlier; it works from this release on.
 
-See the 0.1.0 release for the full list of tools. Licensed under GPL-3.0-or-later.
+Licensed under GPL-3.0-or-later.
