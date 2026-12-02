@@ -1,6 +1,6 @@
 <div align="center">
 
-# Kitbag
+<img src="assets/logo.png" alt="Kitbag" width="420">
 
 **A portable IT troubleshooting toolkit for Windows.**
 One small file, nothing to install: diagnose slow PCs, flaky networks, failing disks and security gaps.

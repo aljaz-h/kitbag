@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <title>Kitbag</title>
+  <rect width="256" height="256" rx="56" fill="#16191e"/>
+  <!-- handle -->
+  <path d="M92 98V80a14 14 0 0 1 14-14h44a14 14 0 0 1 14 14v18" fill="none" stroke="#86a9bf" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- body -->
+  <rect x="38" y="94" width="180" height="108" rx="18" fill="#86a9bf"/>
+  <!-- lid seam and side bands -->
+  <rect x="38" y="122" width="180" height="8" fill="#6b8ea4"/>
+  <rect x="64" y="122" width="10" height="80" fill="#6b8ea4"/>
+  <rect x="182" y="122" width="10" height="80" fill="#6b8ea4"/>
+  <!-- cross -->
+  <rect x="112" y="136" width="32" height="52" rx="7" fill="#16191e"/>
+  <rect x="102" y="146" width="52" height="32" rx="7" fill="#16191e"/>
+</svg>

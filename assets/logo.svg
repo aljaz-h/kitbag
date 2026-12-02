@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 200" width="640" height="200">
+  <title>Kitbag</title>
+  <g transform="translate(10,10) scale(0.71)">
+    <rect width="256" height="256" rx="56" fill="#16191e"/>
+    <path d="M92 98V80a14 14 0 0 1 14-14h44a14 14 0 0 1 14 14v18" fill="none" stroke="#86a9bf" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="38" y="94" width="180" height="108" rx="18" fill="#86a9bf"/>
+    <rect x="38" y="122" width="180" height="8" fill="#6b8ea4"/>
+    <rect x="64" y="122" width="10" height="80" fill="#6b8ea4"/>
+    <rect x="182" y="122" width="10" height="80" fill="#6b8ea4"/>
+    <rect x="112" y="136" width="32" height="52" rx="7" fill="#16191e"/>
+    <rect x="102" y="146" width="52" height="32" rx="7" fill="#16191e"/>
+  </g>
+  <text x="215" y="112" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="88" font-weight="700" fill="#86a9bf">Kitbag</text>
+  <text x="218" y="150" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="24" fill="#7b8794">Portable IT troubleshooting toolkit</text>
+</svg>
