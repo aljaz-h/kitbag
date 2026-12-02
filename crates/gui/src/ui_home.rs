@@ -7,6 +7,7 @@ const TILE_HEIGHT: f32 = 92.0;
 
 impl App {
     pub(crate) fn ui_home(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+        self.home_notices(ui);
         // ---- machine at a glance ----
         let s = self.summary.clone();
         let mem_frac = if s.ram_total_bytes > 0 { s.ram_used_bytes as f32 / s.ram_total_bytes as f32 } else { 0.0 };

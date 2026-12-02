@@ -195,12 +195,21 @@ pub fn current() -> &'static Policy {
 /// log) when read-only mode is on. Called inside the code that makes the change, so the command
 /// line cannot bypass what the window blocks.
 pub fn require_changes_allowed(what: &str) -> Result<(), String> {
-    if current().read_only() {
-        crate::audit::record("blocked", what, "refused: read-only mode");
-        let by = current().source(READ_ONLY).unwrap_or("policy").to_string();
-        return Err(format!("Blocked: read-only mode is on ({by}). Nothing was changed."));
+    match blocked_message(current()) {
+        Some(msg) => {
+            crate::audit::record("blocked", what, "refused: read-only mode");
+            Err(msg)
+        }
+        None => Ok(()),
     }
-    Ok(())
+}
+
+/// The refusal text when `p` is in read-only mode, `None` when changes are allowed.
+pub fn blocked_message(p: &Policy) -> Option<String> {
+    p.read_only().then(|| {
+        let by = p.source(READ_ONLY).unwrap_or("policy");
+        format!("Blocked: read-only mode is on ({by}). Nothing was changed.")
+    })
 }
 
 #[cfg(test)]
@@ -232,6 +241,16 @@ mod tests {
         )]);
         assert!(!p.any());
         assert!(!p.read_only());
+    }
+
+    #[test]
+    fn read_only_blocks_and_says_who_decided() {
+        let ro = Policy::resolve(&[layer("Group Policy (computer)", &[(READ_ONLY, PolicyValue::Flag(true))])]);
+        let msg = blocked_message(&ro).unwrap();
+        assert!(msg.contains("read-only") && msg.contains("Group Policy (computer)"));
+        assert!(blocked_message(&Policy::default()).is_none());
+        let off = Policy::resolve(&[layer("x", &[(READ_ONLY, PolicyValue::Flag(false))])]);
+        assert!(blocked_message(&off).is_none());
     }
 
     #[test]

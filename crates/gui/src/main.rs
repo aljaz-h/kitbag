@@ -4,6 +4,7 @@
 mod charts;
 mod table;
 mod ui_new;
+mod ui_org;
 mod ui_support;
 mod ui_temps;
 mod pages;
@@ -58,6 +59,11 @@ enum Msg {
     Tasks(Result<Vec<kitbag_core::tasks::TaskInfo>, String>),
     /// A background job panicked; the text is the panic message.
     Failed(String),
+    Compliance(Result<kitbag_core::compliance::ComplianceReport, String>),
+    SelfCheck(Vec<kitbag_core::security::SecurityCheck>),
+    Update(Result<kitbag_core::update::Status, String>),
+    /// Result of the automatic check at start; does not touch the busy flag.
+    UpdateAuto(Result<kitbag_core::update::Status, String>),
     Lan(Result<kitbag_core::lan::ScanResult, String>),
     Startup(Result<Vec<kitbag_core::startup::StartupItem>, String>),
     Events(Result<Vec<kitbag_core::eventlog::EventItem>, String>),
@@ -85,6 +91,14 @@ struct App {
     palette_sel: usize,
     prev_crash: Option<ui_support::PrevCrash>,
     temps: ui_temps::SharedTemps,
+    compliance: Option<Result<kitbag_core::compliance::ComplianceReport, String>>,
+    baseline_path: String,
+    selfcheck: Option<Vec<kitbag_core::security::SecurityCheck>>,
+    update_status: Option<Result<kitbag_core::update::Status, String>>,
+    proxy_input: String,
+    audit_verify: Option<Result<kitbag_core::audit::Verification, String>>,
+    env_shell: Arc<std::sync::Mutex<Option<kitbag_core::selfcheck::Shell>>>,
+    startup_done: bool,
     temps_seen: Arc<std::sync::atomic::AtomicU64>,
     temps_running: Arc<std::sync::atomic::AtomicBool>,
     page_error: Option<(Page, String)>,
@@ -225,6 +239,14 @@ impl App {
             palette_sel: 0,
             prev_crash: ui_support::PrevCrash::detect(),
             temps: Default::default(),
+            compliance: None,
+            baseline_path: String::new(),
+            selfcheck: None,
+            update_status: None,
+            proxy_input: String::new(),
+            audit_verify: None,
+            env_shell: Arc::new(std::sync::Mutex::new(None)),
+            startup_done: false,
             temps_seen: Arc::new(std::sync::atomic::AtomicU64::new(0)),
             temps_running: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             page_error: None,
@@ -404,7 +426,9 @@ impl App {
 
     fn poll(&mut self) {
         while let Ok(msg) = self.rx.try_recv() {
-            self.busy = false;
+            if !matches!(msg, Msg::UpdateAuto(_)) {
+                self.busy = false;
+            }
             match msg {
                 Msg::Doctor(c, d) => {
                     self.checks = c;
@@ -437,6 +461,17 @@ impl App {
                 Msg::Hardware(r) => self.hardware = Some(r),
                 Msg::PublicIp(r) => self.public_ip = Some(r),
                 Msg::Tasks(r) => self.tasks = Some(r),
+                Msg::Compliance(r) => self.compliance = Some(r),
+                Msg::SelfCheck(r) => self.selfcheck = Some(r),
+                Msg::Update(r) | Msg::UpdateAuto(r) => {
+                    self.settings.last_update_check = kitbag_core::timefmt::now_unix();
+                    self.settings.last_update_result = Some(match &r {
+                        Ok(s) => kitbag_core::update::summarise(s),
+                        Err(e) => e.clone(),
+                    });
+                    let _ = self.settings.save();
+                    self.update_status = Some(r);
+                }
                 Msg::Failed(e) => {
                     kitbag_core::crash::log(&e);
                     self.status = e;
@@ -545,6 +580,7 @@ impl App {
 impl eframe::App for App {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.poll();
+        self.startup_tasks(ctx);
         self.palette_keys(ctx);
         if !self.health_started {
             self.health_started = true;
@@ -581,6 +617,7 @@ impl eframe::App for App {
                     if self.page.uses_path() {
                         self.path_bar(ui);
                     }
+                    self.admin_hint(ui, ctx);
                     if matches!(&self.page_error, Some((p, _)) if *p == self.page) {
                         self.page_error_card(ui);
                         return;
@@ -633,6 +670,7 @@ impl eframe::App for App {
                         Page::NetLan => self.ui_net_lan(ui, ctx),
                         Page::NetHosts => self.ui_net_hosts(ui, ctx),
                         Page::Support => self.ui_support(ui, ctx),
+                        Page::Compliance => self.ui_compliance(ui, ctx),
                     }));
                     if let Err(e) = drawn {
                         self.page_error = Some((page, e));
@@ -867,6 +905,10 @@ impl App {
     }
 }
 
+fn window_icon() -> egui::IconData {
+    eframe::icon_data::from_png_bytes(include_bytes!("../../../assets/icon-256.png")).unwrap_or_default()
+}
+
 fn main() -> eframe::Result<()> {
     kitbag_core::crash::install("kitbag", env!("CARGO_PKG_VERSION"));
     kitbag_core::crash::log(&format!("kitbag {} starting", env!("CARGO_PKG_VERSION")));
@@ -881,6 +923,7 @@ fn main() -> eframe::Result<()> {
             .with_title("Kitbag")
             .with_inner_size([1100.0, 720.0])
             .with_min_inner_size([820.0, 520.0])
+            .with_icon(window_icon())
             .with_drag_and_drop(true),
         ..Default::default()
     };

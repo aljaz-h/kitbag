@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Kitbag - third-party licences</title>
+<style>
+  body { font-family: Segoe UI, system-ui, sans-serif; max-width: 920px; margin: 2rem auto; padding: 0 1rem; color: #222; }
+  pre { white-space: pre-wrap; background: #f4f4f4; padding: 0.8rem; border-radius: 6px; font-size: 12px; }
+  .license { margin-top: 2.2rem; }
+  h1 { margin-bottom: 0.2rem; }
+</style>
+</head>
+<body>
+<h1>Kitbag - third-party licences</h1>
+<p>Kitbag is free software under the GNU GPL v3 or later (see LICENSE). It is built with the open-source components below, each under its own licence.</p>
+<h2>Licences used</h2>
+<ul>
+{{#each overview}}  <li><a href="#{{id}}">{{name}}</a> ({{count}} components)</li>
+{{/each}}</ul>
+{{#each licenses}}
+<div class="license" id="{{id}}">
+  <h3>{{name}}</h3>
+  <h4>Used by</h4>
+  <ul>
+  {{#each used_by}}  <li><a href="{{#if crate.repository}}{{crate.repository}}{{else}}https://crates.io/crates/{{crate.name}}{{/if}}">{{crate.name}} {{crate.version}}</a></li>
+  {{/each}}</ul>
+  <pre>{{text}}</pre>
+</div>
+{{/each}}
+</body>
+</html>

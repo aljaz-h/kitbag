@@ -174,8 +174,10 @@ const SCRIPT_4: &str = r#"
 try {
   $limit = (Get-Date).AddDays(30)
   $list = @()
-  foreach ($store in 'Cert:\LocalMachine\My', 'Cert:\CurrentUser\My') {
-    $list += @(Get-ChildItem $store | Where-Object { $_.NotAfter -lt $limit } | ForEach-Object { $_.Subject + ' (' + $_.NotAfter.ToString('yyyy-MM-dd') + ')' })
+  foreach ($loc in 'LocalMachine', 'CurrentUser') {
+    $st = New-Object System.Security.Cryptography.X509Certificates.X509Store('My', $loc)
+    $st.Open('ReadOnly')
+    try { $list += @($st.Certificates | Where-Object { $_.NotAfter -lt $limit } | ForEach-Object { $_.Subject + ' (' + $_.NotAfter.ToString('yyyy-MM-dd') + ')' }) } finally { $st.Close() }
   }
   $o.expiring_certs = @($list | Select-Object -First 10)
 } catch { $u.expiring_certs = (Why $_) }
@@ -486,7 +488,12 @@ pub fn evaluate(b: &Baseline, source: &str, facts: Vec<Fact>) -> ComplianceRepor
         .iter()
         .map(|r| {
             let (outcome, observed) = match facts.iter().find(|f| f.id == r.fact) {
-                Some(f) => judge(r, &f.state),
+                Some(f) => {
+                    let (o, text) = judge(r, &f.state);
+                    // Say what was measured, so "no" cannot be misread against the rule's wording.
+                    let text = if matches!(f.state, FactState::Known(_)) { format!("{}: {text}", f.label) } else { text };
+                    (o, text)
+                }
                 None => (Outcome::Unknown, format!("fact {:?} was not measured", r.fact)),
             };
             RuleResult { id: r.id.clone(), title: r.title.clone(), severity: r.severity.clone().unwrap_or_else(|| "medium".into()), outcome, observed }

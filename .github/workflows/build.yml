@@ -25,6 +25,20 @@ jobs:
         run: cargo test --workspace --locked
       - name: Build release
         run: cargo build --release --workspace --locked
+      - name: Check the embedded version information and manifest
+        shell: pwsh
+        run: |
+          $cargo = [regex]::Match((Get-Content Cargo.toml -Raw), 'version\s*=\s*"([^"]+)"').Groups[1].Value
+          foreach ($exe in 'kitbag', 'kb') {
+            $f = Get-Item "target/release/$exe.exe"
+            $v = $f.VersionInfo
+            Write-Host "$exe.exe: ProductName=$($v.ProductName) FileVersion=$($v.FileVersion) Description=$($v.FileDescription) Copyright=$($v.LegalCopyright)"
+            if ($v.ProductName -ne 'Kitbag') { throw "$exe.exe has no embedded version information" }
+            if (-not $v.FileVersion.StartsWith($cargo)) { throw "$exe.exe says version $($v.FileVersion), expected $cargo" }
+            $text = [Text.Encoding]::Latin1.GetString([IO.File]::ReadAllBytes($f.FullName))
+            if ($text -notmatch 'longPathAware') { throw "$exe.exe has no application manifest" }
+            if ($exe -eq 'kitbag' -and $text -notmatch 'PerMonitorV2') { throw "kitbag.exe is not marked high-DPI aware" }
+          }
       - name: Crash handling works (a deliberate crash must leave a report)
         shell: pwsh
         run: |
@@ -41,6 +55,25 @@ jobs:
             Write-Host $text.Substring(0, [Math]::Min(900, $text.Length))
           }
           Remove-Item (Join-Path (Resolve-Path target/release) 'kitbag-crashes') -Recurse -Force -ErrorAction SilentlyContinue
+      - name: Install licence and SBOM tools
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-about,cargo-cyclonedx
+      - name: Third-party licences and SBOM
+        shell: pwsh
+        run: |
+          cargo about generate about.hbs -c about.toml -o THIRD-PARTY-LICENSES.html
+          if ($LASTEXITCODE -ne 0) { throw "cargo about failed (a dependency may use a licence that is not in about.toml)" }
+          cargo cyclonedx --manifest-path crates/gui/Cargo.toml --format json --spec-version 1.5 --target x86_64-pc-windows-msvc --override-filename kitbag-sbom
+          if ($LASTEXITCODE -ne 0) { throw "cargo cyclonedx failed" }
+          if (-not (Test-Path crates/gui/kitbag-sbom.json)) { throw "SBOM was not written" }
+          Write-Host ("licences: {0:N0} bytes, SBOM: {1:N0} bytes" -f (Get-Item THIRD-PARTY-LICENSES.html).Length, (Get-Item crates/gui/kitbag-sbom.json).Length)
+      - name: Sign programs (only when a certificate is configured)
+        shell: pwsh
+        env:
+          SIGN_PFX_BASE64: ${{ secrets.SIGN_PFX_BASE64 }}
+          SIGN_PFX_PASSWORD: ${{ secrets.SIGN_PFX_PASSWORD }}
+        run: ./scripts/sign.ps1 target/release/kitbag.exe, target/release/kb.exe
       - name: Smoke test Windows tools (output only, never fails the build)
         shell: pwsh
         continue-on-error: true
@@ -65,6 +98,43 @@ jobs:
           & ./target/release/kb.exe --json compliance 2>&1 | Select-String -Pattern '"id"|"state"|"value"|"outcome"' | Select-Object -First 160
           Write-Host "=============== kb audit show"
           & ./target/release/kb.exe audit show 2>&1
+      - name: Build and test the installer (MSI)
+        shell: pwsh
+        env:
+          SIGN_PFX_BASE64: ${{ secrets.SIGN_PFX_BASE64 }}
+          SIGN_PFX_PASSWORD: ${{ secrets.SIGN_PFX_PASSWORD }}
+        run: |
+          $cargo = [regex]::Match((Get-Content Cargo.toml -Raw), 'version\s*=\s*"([^"]+)"').Groups[1].Value
+          $ver = if ($env:GITHUB_REF -like 'refs/tags/v*') { $env:GITHUB_REF_NAME.TrimStart('v') } else { $cargo }
+          if ($ver -notmatch '^\d+\.\d+\.\d+$') { Write-Host "::warning::Version $ver is not x.y.z, so no MSI is built."; exit 0 }
+          dotnet tool install --global wix --version 5.0.2
+          if ($LASTEXITCODE -ne 0) { throw "could not install the WiX tool" }
+          $env:PATH += ";$env:USERPROFILE\.dotnet\tools"
+          New-Item -ItemType Directory -Force dist | Out-Null
+          $msi = "dist/kitbag-$ver-x64.msi"
+          wix build installer/kitbag.wxs -arch x64 -sval -d Version=$ver -d Bin=target/release -d Root=. -o $msi
+          if ($LASTEXITCODE -ne 0) { throw "wix build failed" }
+          ./scripts/sign.ps1 $msi
+          $msiPath = (Resolve-Path $msi).Path
+
+          # Install silently, check the result, then uninstall.
+          $p = Start-Process msiexec -ArgumentList "/i `"$msiPath`" /qn /l*v msi-install.log" -Wait -PassThru
+          if ($p.ExitCode -notin 0, 3010) { Get-Content msi-install.log -Tail 80; throw "silent install failed with $($p.ExitCode)" }
+          $dir = "$env:ProgramFiles\Kitbag"
+          foreach ($f in 'kitbag.exe', 'kb.exe', 'kitbag.installed', 'README.md', 'LICENSE', 'THIRD-PARTY-LICENSES.html', 'policy\kitbag.admx', 'policy\en-US\kitbag.adml') {
+            if (-not (Test-Path "$dir\$f")) { throw "the installer did not install $f" }
+          }
+          if ([Environment]::GetEnvironmentVariable('Path', 'Machine') -notlike '*Kitbag*') { throw "kb was not added to PATH" }
+          & "$dir\kb.exe" --version
+          # Installed mode: data must go to the user profile, never beside the program.
+          & "$dir\kb.exe" --test-crash 2>$null
+          if (Test-Path "$dir\kitbag-crashes") { throw "the installed program wrote its data into Program Files" }
+          if (-not (Get-ChildItem "$env:LOCALAPPDATA\Kitbag\crashes" -Filter 'crash-*.txt' -ErrorAction SilentlyContinue)) { throw "no crash report in the user profile" }
+          & "$dir\kb.exe" selfcheck
+          $p = Start-Process msiexec -ArgumentList "/x `"$msiPath`" /qn /l*v msi-uninstall.log" -Wait -PassThru
+          if ($p.ExitCode -notin 0, 3010) { Get-Content msi-uninstall.log -Tail 80; throw "uninstall failed with $($p.ExitCode)" }
+          if (Test-Path "$dir\kb.exe") { throw "uninstall left kb.exe behind" }
+          Write-Host "Installer OK: $msi"
       - name: Package
         shell: pwsh
         run: |
@@ -78,11 +148,19 @@ jobs:
           New-Item -ItemType Directory -Force dist | Out-Null
           Copy-Item target/release/kitbag.exe "dist/kitbag-$ver.exe"
           Copy-Item target/release/kb.exe "dist/kb-$ver.exe"
-          Copy-Item README.md, LICENSE dist/
+          Copy-Item README.md, LICENSE, THIRD-PARTY-LICENSES.html dist/
+          Copy-Item docs/IT-ADMIN.md dist/
+          Copy-Item policy dist/policy -Recurse
+          $msi = "kitbag-$ver-x64.msi"
+          $sbom = "kitbag-$ver-sbom.cdx.json"
+          Copy-Item crates/gui/kitbag-sbom.json $sbom
+          if (Test-Path "dist/$msi") { Copy-Item "dist/$msi" $msi; Remove-Item "dist/$msi" }
           $zip = "kitbag-$ver-windows-x64.zip"
           Compress-Archive -Path dist/* -DestinationPath $zip -Force
           $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
-          "$hash  $zip" | Out-File -FilePath SHA256SUMS.txt -Encoding ascii
+          $sums = @("$hash  $zip")
+          if (Test-Path $msi) { $sums += "$((Get-FileHash $msi -Algorithm SHA256).Hash.ToLower())  $msi" }
+          $sums | Out-File -FilePath SHA256SUMS.txt -Encoding ascii
           $notes = (Get-Content RELEASE_NOTES.md -Raw)
           if ($notes.Length -gt 1500) { $notes = $notes.Substring(0, 1500) }
           [ordered]@{
@@ -122,6 +200,8 @@ jobs:
           target_commitish: ${{ github.sha }}
           files: |
             ${{ env.ZIP_NAME }}
+            kitbag-*-x64.msi
+            kitbag-*-sbom.cdx.json
             SHA256SUMS.txt
             latest.json
           body_path: RELEASE_NOTES.md

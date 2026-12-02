@@ -359,6 +359,11 @@ impl App {
                 Ok(r) => return Some(r.to_text()),
             },
             Page::SysTemps => return self.temps_text(),
+            Page::Compliance => match self.compliance.as_ref()? {
+                Err(e) => s = err(e),
+                Ok(r) => return Some(r.to_text()),
+            },
+            Page::Support => return Some(self.diagnostics_text()),
             Page::NetHosts => match self.hosts.as_ref()? {
                 Err(e) => s = err(e),
                 Ok(h) => return Some(h.to_text()),

@@ -1,0 +1,32 @@
+# Licences that Kitbag's dependencies are allowed to use. cargo-about fails if a dependency uses
+# anything else, so a new unusual licence is noticed before it ships.
+accepted = [
+  "Apache-2.0",
+  "Apache-2.0 WITH LLVM-exception",
+  "MIT",
+  "MIT-0",
+  "BSD-2-Clause",
+  "BSD-3-Clause",
+  "ISC",
+  "Zlib",
+  "MPL-2.0",
+  "Unicode-3.0",
+  "Unicode-DFS-2016",
+  "CC0-1.0",
+  "OFL-1.1",
+  "LicenseRef-UFL-1.0",
+  "Ubuntu-font-1.0",
+  "BSL-1.0",
+  "0BSD",
+  "Unlicense",
+  "NCSA",
+  "OpenSSL",
+  "CDLA-Permissive-2.0",
+  "GPL-3.0-or-later",
+  "GPL-3.0",
+]
+# Only what is built into the Windows program.
+targets = ["x86_64-pc-windows-msvc"]
+ignore-dev-dependencies = true
+ignore-build-dependencies = true
+workarounds = ["ring"]

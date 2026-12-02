@@ -223,6 +223,7 @@ if self.tree.is_none() && !self.busy {
             empty_note(ui, "No known cleanup locations were found on this system.");
             return;
         }
+        let read_only = self.read_only_notice(ui);
         theme::card(ui, |ui| {
             ui.horizontal(|ui| {
                 if self.run_button(ui, "Measure sizes") {
@@ -230,7 +231,7 @@ if self.tree.is_none() && !self.busy {
                 }
                 let any = self.cleanup_sel.iter().any(|s| *s);
                 if ui
-                    .add_enabled(!self.busy && any, egui::Button::new(RichText::new("Clean selected...").color(theme::WARN)))
+                    .add_enabled(!self.busy && any && !read_only, egui::Button::new(RichText::new("Clean selected...").color(theme::WARN)))
                     .clicked()
                 {
                     self.cleanup_confirm = true;

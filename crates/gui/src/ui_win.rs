@@ -171,12 +171,14 @@ impl App {
         }
     }
 
-    pub(crate) fn ui_fixit(&mut self, ui: &mut egui::Ui, _ctx: &egui::Context) {
+    pub(crate) fn ui_fixit(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+        let read_only = self.read_only_notice(ui);
         if !self.is_admin {
             theme::card(ui, |ui| {
                 ui.label(theme::warn_text(
-                    "Kitbag is not running as administrator. Fixes marked \"admin\" will fail until you restart it with Run as administrator.",
+                    "Kitbag is not running as administrator. Fixes marked \"admin\" will fail until you restart it as administrator.",
                 ));
+                self.admin_button(ui, ctx);
             });
         }
         for r in repair::all() {
@@ -193,7 +195,7 @@ impl App {
                         ui.label(theme::muted("slow"));
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui.add_enabled(!self.busy, egui::Button::new(format!("{}  Run...", egui_phosphor::regular::PLAY))).clicked() {
+                        if ui.add_enabled(!self.busy && !read_only, egui::Button::new(format!("{}  Run...", egui_phosphor::regular::PLAY))).clicked() {
                             self.repair_confirm = Some(r.id);
                         }
                     });

@@ -165,12 +165,89 @@ impl App {
         s.push_str(&format!("Page: {}\n", self.page.title()));
         s.push_str(&format!("Crash folder: {}\n", crash::crash_dir().display()));
         s.push_str(&format!("Unseen crash reports: {}\n", crash::unseen_reports().len()));
+        let proxy = kitbag_core::http::resolve_proxy();
+        s.push_str(&format!("Proxy: {} ({})\n", proxy.url.as_deref().map(kitbag_core::http::redact_proxy).unwrap_or_else(|| "none".into()), proxy.source));
+        for (k, v, src) in kitbag_core::policy::current().describe() {
+            s.push_str(&format!("Policy {k} = {v} ({src})\n"));
+        }
+        if let Some(c) = &self.selfcheck {
+            s.push_str("\nSelf-check\n");
+            s.push_str(&kitbag_core::selfcheck::to_text(c));
+        }
         s.push_str("\nRecent log\n");
         for l in crash::recent_log(30) {
             s.push_str(&l);
             s.push('\n');
         }
         crash::redact(&s)
+    }
+
+    /// Things done once, on the first frame: probe PowerShell in the background and, only when
+    /// the user turned it on, look for a newer version (at most once a day).
+    pub(crate) fn startup_tasks(&mut self, ctx: &egui::Context) {
+        if self.startup_done {
+            return;
+        }
+        self.startup_done = true;
+        self.proxy_input = self.settings.proxy.clone().unwrap_or_default();
+        if cfg!(windows) {
+            let slot = self.env_shell.clone();
+            let ctx2 = ctx.clone();
+            let _ = std::thread::Builder::new().name("startup probe".into()).spawn(move || {
+                let s = kitbag_core::selfcheck::probe_shell();
+                if let Ok(mut g) = slot.lock() {
+                    *g = Some(s);
+                }
+                ctx2.request_repaint();
+            });
+        }
+        let pol = kitbag_core::policy::current();
+        if self.settings.check_updates_on_start
+            && !pol.updates_disabled()
+            && !pol.network_lookups_disabled()
+            && kitbag_core::update::due(self.settings.last_update_check, kitbag_core::timefmt::now_unix())
+        {
+            let tx = self.tx.clone();
+            let ctx2 = ctx.clone();
+            let _ = std::thread::Builder::new().name("update check".into()).spawn(move || {
+                let r = crash::guard(|| kitbag_core::update::check(version())).unwrap_or_else(Err);
+                let _ = tx.send(crate::Msg::UpdateAuto(r));
+                ctx2.request_repaint();
+            });
+        }
+    }
+
+    /// A short warning for Home when PowerShell is blocked or locked down, or a newer version exists.
+    pub(crate) fn home_notices(&mut self, ui: &mut egui::Ui) {
+        let mut goto_support = false;
+        if let Some(sh) = self.env_shell.lock().ok().and_then(|g| g.clone()) {
+            let check = kitbag_core::selfcheck::shell_check(&sh);
+            if check.status == kitbag_core::security::Status::Bad {
+                theme::card(ui, |ui| {
+                    ui.label(theme::warn_text(format!("{}  {}", ic::WARNING, check.detail)));
+                    if ui.button("Open diagnostics").clicked() {
+                        goto_support = true;
+                    }
+                });
+            }
+        }
+        if let Some(Ok(kitbag_core::update::Status::Available(i))) = &self.update_status {
+            let (v, page) = (i.version.clone(), i.page.clone());
+            theme::card(ui, |ui| {
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new(format!("{}  Kitbag {v} is available", ic::ARROW_CIRCLE_UP)).strong());
+                    if !page.is_empty() && ui.button("Open release page").clicked() {
+                        platform::open_url(&page);
+                    }
+                    if ui.button("Details").clicked() {
+                        goto_support = true;
+                    }
+                });
+            });
+        }
+        if goto_support {
+            self.go(crate::pages::Page::Support);
+        }
     }
 
     pub(crate) fn ui_support(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
@@ -188,6 +265,7 @@ impl App {
                 v
             })
             .unwrap_or_default();
+        let pol = kitbag_core::policy::current();
         let mut open_dir = false;
         let mut copy = false;
         let mut issue = false;
@@ -210,6 +288,187 @@ impl App {
             });
         });
 
+        // ---- self-check ----
+        theme::section(ui, "Self-check");
+        theme::card(ui, |ui| {
+            ui.horizontal(|ui| {
+                if self.run_button(ui, "Check that Kitbag can work here") {
+                    self.spawn(ctx, "Running the self-check", |_| crate::Msg::SelfCheck(kitbag_core::selfcheck::run()));
+                }
+                self.admin_button(ui, ctx);
+            });
+            match &self.selfcheck {
+                None => {
+                    ui.label(theme::muted("Checks administrator rights, PowerShell, folders, the proxy and organisation policy. Works offline."));
+                }
+                Some(list) => {
+                    ui.add_space(6.0);
+                    for c in list {
+                        use kitbag_core::security::Status;
+                        let color = match c.status {
+                            Status::Good => theme::OK,
+                            Status::Warning => theme::WARN,
+                            Status::Bad => theme::BAD,
+                            Status::Unknown => theme::MUTED,
+                        };
+                        ui.horizontal_top(|ui| {
+                            crate::charts::status_dot(ui, color, 14.0);
+                            ui.vertical(|ui| {
+                                ui.label(RichText::new(&c.name).strong());
+                                ui.label(theme::muted(&c.detail));
+                            });
+                        });
+                        ui.add_space(2.0);
+                    }
+                }
+            }
+        });
+
+        // ---- updates ----
+        theme::section(ui, "Updates");
+        let updates_off = pol.updates_disabled() || pol.network_lookups_disabled();
+        let mut check_now = false;
+        let mut auto = self.settings.check_updates_on_start;
+        theme::card(ui, |ui| {
+            if updates_off {
+                ui.label(theme::warn_text("The update check is turned off by your organisation."));
+            } else {
+                ui.horizontal(|ui| {
+                    if self.run_button(ui, "Check for updates") {
+                        check_now = true;
+                    }
+                    ui.checkbox(&mut auto, "Check when Kitbag starts (once a day)");
+                });
+                ui.label(theme::muted("Kitbag never checks by itself unless you tick the box. It only reads a small file and never downloads or installs anything."));
+            }
+            if let Some(last) = &self.settings.last_update_result {
+                ui.add_space(4.0);
+                ui.label(theme::muted(format!("Last check {}: {last}", kitbag_core::timefmt::display(self.settings.last_update_check))));
+            }
+            ui.label(theme::muted(format!("Feed: {}", kitbag_core::update::feed_url())).monospace());
+            match &self.update_status {
+                Some(Ok(kitbag_core::update::Status::Available(i))) => {
+                    ui.add_space(6.0);
+                    ui.label(RichText::new(format!("Version {} is available", i.version)).strong().color(theme::OK));
+                    if !i.notes.is_empty() {
+                        ui.label(theme::muted(i.notes.chars().take(600).collect::<String>()));
+                    }
+                    ui.horizontal(|ui| {
+                        if !i.page.is_empty() && ui.button("Open release page").clicked() {
+                            platform::open_url(&i.page);
+                        }
+                        if !i.sha256.is_empty() && ui.button("Copy SHA-256").clicked() {
+                            ctx.copy_text(i.sha256.clone());
+                        }
+                    });
+                }
+                Some(Ok(s)) => {
+                    ui.label(theme::ok_text(kitbag_core::update::summarise(s)));
+                }
+                Some(Err(e)) => {
+                    ui.label(theme::warn_text(e));
+                }
+                None => {}
+            }
+        });
+        if auto != self.settings.check_updates_on_start {
+            self.settings.check_updates_on_start = auto;
+            let _ = self.settings.save();
+        }
+        if check_now {
+            self.spawn(ctx, "Checking for updates", |_| crate::Msg::Update(kitbag_core::update::check(version())));
+        }
+
+        // ---- network and proxy ----
+        theme::section(ui, "Internet access");
+        let proxy = kitbag_core::http::resolve_proxy();
+        let proxy_managed = pol.is_managed(kitbag_core::policy::PROXY_URL);
+        let mut save_proxy = false;
+        theme::card(ui, |ui| {
+            ui.label(theme::muted("The only internet requests Kitbag makes are the public IP lookup and the update check, each only when you ask."));
+            ui.add_space(4.0);
+            let shown = proxy.url.as_deref().map(kitbag_core::http::redact_proxy).unwrap_or_else(|| "none (direct connection)".into());
+            ui.label(RichText::new(format!("Proxy in use: {shown}")).strong());
+            ui.label(theme::muted(format!("Source: {}", proxy.source)));
+            if let Some(n) = &proxy.note {
+                ui.label(theme::warn_text(n));
+            }
+            ui.add_space(4.0);
+            ui.horizontal(|ui| {
+                ui.label(theme::muted("Proxy address"));
+                ui.add_enabled(!proxy_managed, egui::TextEdit::singleline(&mut self.proxy_input).desired_width(320.0).hint_text("http://proxy.example.com:8080"));
+                if ui.add_enabled(!proxy_managed, egui::Button::new("Save")).clicked() {
+                    save_proxy = true;
+                }
+                if proxy_managed {
+                    ui.label(theme::muted("Set by your organisation"));
+                }
+            });
+        });
+        if save_proxy {
+            let v = self.proxy_input.trim().to_string();
+            self.settings.proxy = (!v.is_empty()).then_some(v);
+            self.status = match self.settings.save() {
+                Ok(()) => "Proxy saved (applies to the next request)".into(),
+                Err(e) => format!("Could not save: {e}"),
+            };
+        }
+
+        // ---- policy ----
+        theme::section(ui, "Organisation policy");
+        theme::card(ui, |ui| {
+            if !pol.any() {
+                ui.label(theme::muted("No policy is set. IT can manage Kitbag with Group Policy or a kitbag-policy.json file next to the program."));
+            }
+            for (k, v, src) in pol.describe() {
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new(k).strong());
+                    ui.label(v);
+                    ui.label(theme::muted(format!("({src})")));
+                });
+            }
+        });
+
+        // ---- audit log ----
+        theme::section(ui, "Audit log");
+        let audit_path = kitbag_core::audit::audit_file();
+        let mut verify = false;
+        theme::card(ui, |ui| {
+            ui.label(theme::muted("Everything Kitbag changes (fixes, cleanup, blocked attempts) is written here with the user name. Each entry is chained to the one before it."));
+            ui.label(theme::muted(audit_path.display().to_string()).monospace());
+            ui.horizontal(|ui| {
+                if ui.button(format!("{}  Verify the log", ic::SEAL_CHECK)).clicked() {
+                    verify = true;
+                }
+                if ui.button(format!("{}  Open folder", ic::FOLDER_OPEN)).clicked() {
+                    platform::open_in_explorer(&kitbag_core::audit::audit_dir());
+                }
+            });
+            match &self.audit_verify {
+                Some(Ok(v)) if v.problem.is_none() => {
+                    ui.label(theme::ok_text(format!("{} entries, chain intact.", v.entries)));
+                }
+                Some(Ok(v)) => {
+                    ui.label(theme::bad_text(format!("Problem after {} good entries: {}", v.entries, v.problem.clone().unwrap_or_default())));
+                }
+                Some(Err(e)) => {
+                    ui.label(theme::warn_text(e));
+                }
+                None => {}
+            }
+            let recent = kitbag_core::audit::read_recent(&audit_path, 8);
+            if recent.is_empty() {
+                ui.label(theme::muted("No entries yet."));
+            }
+            for e in recent {
+                ui.label(RichText::new(format!("{}  {}  {}: {} -> {}", e.time, e.user, e.action, e.detail, e.result)).monospace().size(11.5));
+            }
+        });
+        if verify {
+            self.audit_verify = Some(kitbag_core::audit::verify_file(&audit_path));
+        }
+
+        // ---- crash reports ----
         theme::section(ui, "Crash reports");
         if all.is_empty() {
             crate::charts::empty_state(ui, ic::CHECK_CIRCLE, "No crashes recorded", "If Kitbag ever stops unexpectedly, the report will be listed here.");

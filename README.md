@@ -21,7 +21,8 @@ One small file, nothing to install: diagnose slow PCs, flaky networks, failing d
 - **Portable.** `kitbag-<version>.exe` (desktop app) and `kb-<version>.exe` (terminal) are single files. Put them on a USB stick, run them on any Windows PC. No installer, no Visual C++ runtime needed.
 - **Explains, not just dumps.** Results come with plain-language verdicts: "Traffic stops after hop 4", "3 sectors remapped: the surface is wearing out", "The PC shut down without a clean shutdown".
 - **Safe by default.** Almost everything is read-only. The few tools that change anything ask first.
-- **Private.** Kitbag never phones home. One tool (public IP lookup) contacts the internet, and only when you click it.
+- Kitbag never phones home. Two features use the internet, each only when you click: **Public IP & ISP** (`kb net ip`) asks [ipinfo.io](https://ipinfo.io), so your public address is sent to that service, and **Check for updates** reads one small file from GitHub (off unless you click, or tick *Check when Kitbag starts*; it never downloads or installs anything). Both honour your proxy and can be switched off by policy.
+- Everything that changes the computer is written to a tamper-evident **audit log** with your user name (`kb audit show`).
 - **Health at a glance.** The Home screen runs a quick check on start-up and shows traffic lights for storage, memory, security, updates, start-up programs, services and recent errors.
 - **Fast to use.** Press **Ctrl+K** to jump to any tool, star the ones you use most to pin them to the top of the sidebar, and click any table header to sort.
 - **Share what you find.** Save any result as text or a web page, or copy it into a ticket.
@@ -65,6 +66,7 @@ One small file, nothing to install: diagnose slow PCs, flaky networks, failing d
 | | Problem devices and oldest drivers (Windows) | `kb sys devices` |
 | | Printers, status and queued jobs (Windows) | `kb sys printers` |
 | | Scheduled tasks, failing and suspicious ones flagged (Windows) | `kb sys tasks`, `kb sys tasks --all` |
+| | Compliance check against a security baseline (pass, fail, could not check), collectable as JSON from many PCs | `kb compliance`, `kb compliance --out <folder>` |
 | | Temperatures: processor, graphics card and drives, live with history. Per-core and AMD/Intel GPU values need LibreHardwareMonitor running (Windows) | `kb sys temps` |
 | | Installed software, and updates via winget (Windows) | `kb sys software`, `kb sys software --updates` |
 | Security | Security health check: antivirus, firewall, BitLocker, updates, activation, Secure Boot, TPM (Windows) | `kb sys security` |
@@ -138,6 +140,10 @@ Every page with results has **Save as text**, **Save as web page** and **Copy** 
 - Everything is read-only except the **Cleanup assistant** and the **One-click fixes**, which ask for confirmation first. Cleanup only empties known temp and cache folders, never follows symlinks or junctions, and never touches a drive root.
 - The speed test writes one temporary file in the folder you pick and removes it afterwards.
 - Kitbag never phones home. **Public IP & ISP** (`kb net ip`) asks [ipinfo.io](https://ipinfo.io), so your public address is sent to that service, only when you click it.
+
+## For IT departments
+
+Kitbag can be deployed and managed centrally: a silent **MSI**, **Group Policy / Intune templates** (read-only mode, proxy, update feed, audit location), a **compliance check** against an editable baseline with script-friendly exit codes and JSON for collecting results from many PCs, an **audit log**, a **self-check** that explains empty pages (not administrator, PowerShell locked down, proxy), and proxy / TLS-inspection support. Releases include `SHA256SUMS.txt`, third-party licence notices and an SBOM. Everything is in **[docs/IT-ADMIN.md](docs/IT-ADMIN.md)**.
 
 ## If something goes wrong
 

@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Kitbag installer (WiX v5). Per-machine, silent-install friendly:
+
+    msiexec /i kitbag-<version>-x64.msi /qn            install for everyone
+    msiexec /x kitbag-<version>-x64.msi /qn            uninstall
+    msiexec /i kitbag-<version>-x64.msi /qn ADDPATH=0  do not add kb to PATH
+
+  The UpgradeCode below identifies Kitbag to Windows Installer for upgrades. Never change it.
+  Build variables: Version (x.y.z), Bin (folder with kitbag.exe and kb.exe), Root (repository root).
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="Kitbag" Manufacturer="aljaz-h" Version="$(var.Version)" UpgradeCode="F2F41625-9B96-4498-87B4-3CB306B05904" Scope="perMachine" InstallerVersion="500" Compressed="yes">
+    <MajorUpgrade DowngradeErrorMessage="A newer version of Kitbag is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+
+    <Property Id="ADDPATH" Value="1" />
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="Kitbag">
+        <Component Id="GuiExe" Guid="*">
+          <File Id="KitbagExe" Source="$(var.Bin)\kitbag.exe" KeyPath="yes" />
+        </Component>
+        <Component Id="CliExe" Guid="*">
+          <File Id="KbExe" Source="$(var.Bin)\kb.exe" KeyPath="yes" />
+        </Component>
+        <Component Id="PathEntry" Guid="*" Condition="ADDPATH=&quot;1&quot;">
+          <RegistryValue Root="HKLM" Key="Software\Kitbag" Name="PathAdded" Type="integer" Value="1" KeyPath="yes" />
+          <Environment Id="KbOnPath" Name="PATH" Value="[INSTALLFOLDER]" Part="last" Action="set" System="yes" />
+        </Component>
+        <!-- Tells Kitbag it is installed, so its data goes to the user profile instead of Program Files. -->
+        <Component Id="InstalledMarker" Guid="*">
+          <File Id="InstalledMarkerFile" Source="$(var.Root)\installer\kitbag.installed" KeyPath="yes" />
+        </Component>
+        <Component Id="Docs" Guid="*">
+          <File Id="ReadmeFile" Source="$(var.Root)\README.md" KeyPath="yes" />
+          <File Id="LicenseFile" Source="$(var.Root)\LICENSE" />
+          <File Id="ThirdPartyFile" Source="$(var.Root)\THIRD-PARTY-LICENSES.html" />
+        </Component>
+        <Directory Id="PolicyFolder" Name="policy">
+          <Component Id="PolicyTemplates" Guid="*">
+            <File Id="AdmxFile" Source="$(var.Root)\policy\kitbag.admx" KeyPath="yes" />
+          </Component>
+          <Directory Id="PolicyLang" Name="en-US">
+            <Component Id="PolicyLanguage" Guid="*">
+              <File Id="AdmlFile" Source="$(var.Root)\policy\en-US\kitbag.adml" KeyPath="yes" />
+            </Component>
+          </Directory>
+        </Directory>
+      </Directory>
+    </StandardDirectory>
+
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Component Id="StartMenuShortcut" Guid="*">
+        <Shortcut Id="KitbagShortcut" Name="Kitbag" Description="IT troubleshooting toolkit" Target="[INSTALLFOLDER]kitbag.exe" WorkingDirectory="INSTALLFOLDER" />
+        <RegistryValue Root="HKCU" Key="Software\Kitbag" Name="Shortcut" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+    </StandardDirectory>
+
+    <Feature Id="Main" Title="Kitbag" Level="1">
+      <ComponentRef Id="GuiExe" />
+      <ComponentRef Id="CliExe" />
+      <ComponentRef Id="PathEntry" />
+      <ComponentRef Id="InstalledMarker" />
+      <ComponentRef Id="Docs" />
+      <ComponentRef Id="PolicyTemplates" />
+      <ComponentRef Id="PolicyLanguage" />
+      <ComponentRef Id="StartMenuShortcut" />
+    </Feature>
+  </Package>
+</Wix>

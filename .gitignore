@@ -1,1 +1,7 @@
 target/
+THIRD-PARTY-LICENSES.html
+crates/*/kitbag-sbom.json
+dist/
+*.msi
+latest.json
+SHA256SUMS.txt
