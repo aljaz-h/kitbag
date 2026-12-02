@@ -209,3 +209,53 @@ pub fn device_card(ui: &mut egui::Ui, icon: &str, color: Color32, title: &str, s
         }
     });
 }
+
+/// What a page shows before its tool has been run: an icon, a headline and a hint.
+pub fn empty_state(ui: &mut egui::Ui, icon: &str, title: &str, text: &str) {
+    ui.add_space(14.0);
+    ui.vertical_centered(|ui| {
+        icon_chip(ui, icon, theme::ACCENT, 56.0);
+        ui.add_space(8.0);
+        ui.label(egui::RichText::new(title).size(16.0).strong());
+        ui.add_space(2.0);
+        ui.label(theme::muted(text));
+    });
+    ui.add_space(14.0);
+}
+
+/// Green, amber, red or grey for a health status.
+pub fn health_color(h: kitbag_core::healthreport::Health) -> Color32 {
+    use kitbag_core::healthreport::Health;
+    match h {
+        Health::Good => theme::OK,
+        Health::Warning => theme::WARN,
+        Health::Bad => theme::BAD,
+        Health::Unknown => theme::MUTED,
+    }
+}
+
+pub fn health_label(h: kitbag_core::healthreport::Health) -> &'static str {
+    use kitbag_core::healthreport::Health;
+    match h {
+        Health::Good => "OK",
+        Health::Warning => "CHECK",
+        Health::Bad => "FIX",
+        Health::Unknown => "UNKNOWN",
+    }
+}
+
+/// A solid status dot with a soft halo.
+pub fn status_dot(ui: &mut egui::Ui, color: Color32, size: f32) {
+    let (r, _) = ui.allocate_exact_size(egui::vec2(size, size), egui::Sense::hover());
+    ui.painter().circle_filled(r.center(), size * 0.5, color.gamma_multiply(0.25));
+    ui.painter().circle_filled(r.center(), size * 0.28, color);
+}
+
+/// A small coloured label such as OK / CHECK / FIX.
+pub fn chip(ui: &mut egui::Ui, text: &str, color: Color32) {
+    egui::Frame::none()
+        .fill(color.gamma_multiply(0.18))
+        .rounding(egui::Rounding::same(4.0))
+        .inner_margin(egui::Margin::symmetric(7.0, 1.0))
+        .show(ui, |ui| ui.label(egui::RichText::new(text).small().strong().color(color)));
+}

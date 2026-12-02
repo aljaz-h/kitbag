@@ -1,7 +1,6 @@
 use crate::pages::Page;
 use crate::{theme, App};
 use eframe::egui::{self, RichText};
-use kitbag_core::disk::Level;
 use kitbag_core::system::{human_bytes, human_duration};
 
 const TILE_HEIGHT: f32 = 92.0;
@@ -24,36 +23,9 @@ impl App {
             });
         });
 
-        // ---- needs attention ----
-        let low: Vec<_> = self.volumes.iter().filter(|v| v.level != Level::Ok).cloned().collect();
-        theme::section(ui, "Needs attention");
-        if low.is_empty() {
-            theme::card(ui, |ui| {
-                ui.label(theme::ok_text("All volumes have healthy free space."));
-            });
-        } else {
-            for v in low {
-                theme::card(ui, |ui| {
-                    ui.horizontal(|ui| {
-                        let col = theme::level_color(v.level);
-                        ui.label(RichText::new("LOW SPACE").small().strong().color(col));
-                        ui.label(format!(
-                            "{} has only {} free ({:.0}%)",
-                            v.mount,
-                            human_bytes(v.free_bytes),
-                            v.percent_free
-                        ));
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            if ui.add_enabled(!self.busy, egui::Button::new("Find what's using it")).clicked() {
-                                self.disk_path = v.mount.clone();
-                                self.go(Page::DiskSpace);
-                                self.start_tree(ctx);
-                            }
-                        });
-                    });
-                });
-            }
-        }
+        // ---- health summary ----
+        theme::section(ui, "Health");
+        self.health_summary(ui, ctx);
 
         // ---- volumes ----
         theme::section(ui, "Volumes");

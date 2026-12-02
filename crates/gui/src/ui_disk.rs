@@ -100,6 +100,9 @@ impl App {
             });
             ui.label(theme::muted("Deeper levels are hidden but still counted. Folders Windows won't let you open are skipped. Large drives can take a minute."));
         });
+if self.tree.is_none() && !self.busy {
+            crate::charts::empty_state(ui, egui_phosphor::regular::CHART_PIE, "No scan yet", "Scan a folder or drive to see which folders use the space.");
+        }
         if let Some(t) = &self.tree {
             theme::card(ui, |ui| {
                 ui.label(theme::muted(format!("{} files, {} counted", t.files, human_bytes(t.size))));
@@ -165,7 +168,7 @@ impl App {
                     });
                 });
             }
-            None => {}
+            None => crate::charts::empty_state(ui, egui_phosphor::regular::FILE, "No search yet", "Find the biggest files, or only the ones nobody has opened in a long time."),
         }
     }
 
@@ -210,7 +213,7 @@ impl App {
                     ui.label(theme::muted(format!("Showing the 300 biggest of {} groups.", g.len())));
                 }
             }
-            None => {}
+            None => crate::charts::empty_state(ui, egui_phosphor::regular::COPY, "No search yet", "Find identical files that waste space. Nothing is deleted; you decide."),
         }
     }
 
@@ -325,7 +328,7 @@ impl App {
                     });
                 }
             }
-            None => {}
+            None => crate::charts::empty_state(ui, egui_phosphor::regular::HEARTBEAT, "Not read yet", "Read deep drive health: remapped sectors, wear, temperature and age."),
         }
     }
 
@@ -344,6 +347,9 @@ impl App {
             }
             ui.label(theme::muted("Reads JPG, PNG, GIF, BMP and WebP. Nothing is deleted; you decide what to keep."));
         });
+if self.similar.is_none() && !self.busy {
+            crate::charts::empty_state(ui, egui_phosphor::regular::IMAGES, "No search yet", "Find pictures that look the same, even if resized or re-saved. Nothing is changed.");
+        }
         let Some(r) = &self.similar else { return };
         let mut note = format!("{} pictures checked, {} group(s) of look-alikes", r.images_checked, r.groups.len());
         if r.unreadable > 0 {
@@ -391,7 +397,7 @@ impl App {
                     }
                 });
             }
-            None => {}
+            None => crate::charts::empty_state(ui, egui_phosphor::regular::FILE_X, "No scan yet", "Look for files whose contents do not match their name, and pictures that are damaged."),
         }
     }
 
@@ -413,7 +419,7 @@ impl App {
                     }
                 });
             }
-            None => {}
+            None => crate::charts::empty_state(ui, egui_phosphor::regular::FOLDER_DASHED, "No search yet", "Find folders that contain nothing at all."),
         }
     }
 
@@ -450,7 +456,7 @@ impl App {
                 });
             }
             Some(Err(e)) => empty_note(ui, e),
-            None => {}
+            None => crate::charts::empty_state(ui, egui_phosphor::regular::GAUGE, "No test yet", "Measure how fast this drive reads and writes. The test file is removed afterwards."),
         }
     }
 
@@ -467,6 +473,9 @@ impl App {
             });
             ui.label(theme::muted("Read-only. Finds files that cannot be read or read very slowly, a common sign of a failing drive. It does not test raw sectors."));
         });
+if self.scan.is_none() && !self.busy {
+            crate::charts::empty_state(ui, egui_phosphor::regular::SCAN, "No scan yet", "Read every file and report ones that fail or read very slowly, a common sign of a failing drive.");
+        }
         if let Some(r) = &self.scan {
             theme::card(ui, |ui| {
                 ui.label(format!("Read {} files ({}){}", r.files, human_bytes(r.bytes), if r.cancelled { " - cancelled" } else { "" }));
@@ -508,7 +517,7 @@ impl App {
                     }
                 });
             }
-            None => {}
+            None => crate::charts::empty_state(ui, egui_phosphor::regular::RULER, "No search yet", "Find paths longer than Windows' 260-character limit."),
         }
     }
 
@@ -525,7 +534,7 @@ impl App {
                 });
             }
             Some(Err(e)) => empty_note(ui, e),
-            None => {}
+            None => crate::charts::empty_state(ui, egui_phosphor::regular::LOCK, "Nothing shown yet", "Enter a file or folder in the path bar to see exactly who can access it."),
         }
     }
 }

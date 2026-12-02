@@ -1,5 +1,6 @@
 //! Security check, accounts, devices, printers, software and the ping graph.
 
+use crate::table::{col, col_w, Cell};
 use crate::{theme, App, Msg};
 use eframe::egui::{self, Color32, RichText};
 use kitbag_core::security::Status;
@@ -55,7 +56,7 @@ impl App {
                     });
                 }
             }
-            None => {}
+            None => crate::charts::empty_state(ui, egui_phosphor::regular::SHIELD_CHECK, "Not checked yet", "Check antivirus, firewall, encryption, updates and activation on one page."),
         }
     }
 
@@ -94,7 +95,7 @@ impl App {
                     });
                 }
             }
-            None => {}
+            None => crate::charts::empty_state(ui, egui_phosphor::regular::USERS, "Not checked yet", "List local accounts, who is an administrator, and risky settings."),
         }
     }
 
@@ -137,7 +138,7 @@ impl App {
                     });
                 });
             }
-            None => {}
+            None => crate::charts::empty_state(ui, egui_phosphor::regular::USB, "Not checked yet", "Find devices Windows flags with an error and the oldest drivers."),
         }
     }
 
@@ -170,7 +171,7 @@ impl App {
                     });
                 }
             }
-            None => {}
+            None => crate::charts::empty_state(ui, egui_phosphor::regular::PRINTER, "Not listed yet", "Show installed printers, their status and queued jobs."),
         }
     }
 
@@ -188,42 +189,48 @@ impl App {
             ui.label(theme::muted("Update check uses winget and can take up to a minute. Kitbag only lists updates; it does not install anything."));
         });
         let f = self.software_filter.trim().to_lowercase();
-        match &self.updates {
-            Some(Err(e)) => error_card(ui, e),
+        match self.updates.clone() {
+            Some(Err(e)) => error_card(ui, &e),
             Some(Ok(v)) if v.is_empty() => note(ui, "Everything winget knows about is up to date."),
             Some(Ok(v)) => {
                 theme::section(ui, &format!("Updates available ({})", v.len()));
+                let rows: Vec<Vec<Cell>> = v
+                    .iter()
+                    .filter(|x| f.is_empty() || x.name.to_lowercase().contains(&f))
+                    .map(|x| vec![Cell::text(x.name.clone()).strong(), Cell::text(x.current.clone()).color(theme::MUTED), Cell::text(x.available.clone()).color(theme::OK), Cell::text(x.source.clone()).color(theme::MUTED)])
+                    .collect();
                 theme::card(ui, |ui| {
-                    egui::Grid::new("updgrid").num_columns(3).spacing([18.0, 4.0]).striped(true).show(ui, |ui| {
-                        for x in v.iter().filter(|x| f.is_empty() || x.name.to_lowercase().contains(&f)) {
-                            ui.label(&x.name);
-                            ui.label(theme::muted(&x.current));
-                            ui.label(theme::ok_text(&x.available));
-                            ui.end_row();
-                        }
-                    });
+                    self.table(ui, "updtable", &[col_w("Program", 44), col("Installed"), col("Available"), col("Source")], &rows, false);
                 });
             }
             None => {}
         }
-        match &self.programs {
-            Some(Err(e)) => error_card(ui, e),
+        match self.programs.clone() {
+            Some(Err(e)) => error_card(ui, &e),
             Some(Ok(v)) => {
                 let shown: Vec<_> = v.iter().filter(|p| f.is_empty() || p.name.to_lowercase().contains(&f)).collect();
                 theme::section(ui, &format!("Installed programs ({} of {})", shown.len(), v.len()));
+                let rows: Vec<Vec<Cell>> = shown
+                    .iter()
+                    .map(|p| {
+                        vec![
+                            Cell::text(p.name.clone()).strong(),
+                            Cell::text(p.version.clone()).color(theme::MUTED),
+                            Cell::text(p.publisher.clone()).color(theme::MUTED),
+                            Cell::text(p.installed.clone()).color(theme::MUTED),
+                            p.size_mb.map(|m| Cell::num(m as f64, format!("{m} MB")).mono()).unwrap_or_else(|| Cell::num(-1.0, "")),
+                        ]
+                    })
+                    .collect();
                 theme::card(ui, |ui| {
-                    egui::Grid::new("proggrid").num_columns(4).spacing([18.0, 4.0]).striped(true).show(ui, |ui| {
-                        for p in shown.iter().take(800) {
-                            ui.label(&p.name);
-                            ui.label(theme::muted(&p.version));
-                            ui.label(theme::muted(&p.publisher));
-                            ui.label(theme::muted(&p.installed));
-                            ui.end_row();
-                        }
-                    });
+                    self.table(ui, "progtable", &[col_w("Program", 44), col_w("Version", 18), col_w("Publisher", 30), col("Installed"), col("Size")], &rows, false);
                 });
             }
-            None => {}
+            None => {
+                if self.updates.is_none() {
+                    crate::charts::empty_state(ui, egui_phosphor::regular::PACKAGE, "Nothing listed yet", "List what is installed, or check which programs have newer versions available.");
+                }
+            }
         }
     }
 

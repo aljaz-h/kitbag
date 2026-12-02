@@ -341,6 +341,27 @@ impl App {
                 }
                 s = self.report_text.clone();
             }
+            Page::HealthCheck => {
+                let (_, r) = self.health_snapshot();
+                return r.map(|r| r.to_text());
+            }
+            Page::SysTasks => match self.tasks.as_ref()? {
+                Err(e) => s = err(e),
+                Ok(v) => {
+                    for t in v {
+                        let flag = if t.suspicious { "CHECK " } else if t.problem { "FAILED" } else { "      " };
+                        let _ = writeln!(s, "{flag} {}{}  [{}]  last run {} ({})  next {}\n         runs: {}", t.path, t.name, t.state, t.last_run, t.last_result_text, t.next_run, t.action);
+                    }
+                }
+            },
+            Page::NetLan => match self.lan.as_ref()? {
+                Err(e) => s = err(e),
+                Ok(r) => return Some(r.to_text()),
+            },
+            Page::NetHosts => match self.hosts.as_ref()? {
+                Err(e) => s = err(e),
+                Ok(h) => return Some(h.to_text()),
+            },
             _ => return None,
         }
         if s.trim().is_empty() {

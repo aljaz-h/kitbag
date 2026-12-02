@@ -87,20 +87,33 @@ pub fn card<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
         .inner_margin(egui::Margin::same(14.0))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
-            add(ui)
+            // Left-aligned top-down layout so wrapped text is not stretched inside columns.
+            ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| add(ui)).inner
         })
         .inner
 }
 
 /// Page title with a one-line explanation underneath.
-pub fn page_header(ui: &mut egui::Ui, crumb: &str, icon: &str, title: &str, blurb: &str) {
+/// Returns true when the pin star was clicked. `pinned` is `None` where pinning makes no sense (Home).
+pub fn page_header(ui: &mut egui::Ui, crumb: &str, icon: &str, title: &str, blurb: &str, pinned: Option<bool>) -> bool {
+    let mut clicked = false;
     ui.label(RichText::new(crumb.to_uppercase()).small().color(MUTED));
     ui.horizontal(|ui| {
         ui.label(RichText::new(icon).size(24.0).color(ACCENT));
         ui.label(RichText::new(title).size(22.0).strong());
+        if let Some(p) = pinned {
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let (glyph, tip) = if p { (egui_phosphor::regular::STAR, "Unpin from the sidebar") } else { (egui_phosphor::regular::STAR, "Pin to the top of the sidebar") };
+                let r = ui.add(egui::Button::new(RichText::new(glyph).size(20.0).color(if p { WARN } else { MUTED })).frame(false));
+                if r.on_hover_text(tip).clicked() {
+                    clicked = true;
+                }
+            });
+        }
     });
     ui.label(muted(blurb));
     ui.add_space(6.0);
+    clicked
 }
 
 pub fn section(ui: &mut egui::Ui, text: &str) {

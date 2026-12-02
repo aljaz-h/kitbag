@@ -50,8 +50,8 @@ impl Category {
 
     pub fn pages(self) -> &'static [Page] {
         match self {
-            Category::System => &[Page::SysOverview, Page::SysProcs, Page::SysStartup, Page::SysEvents, Page::SysServices, Page::SysHardware, Page::SysBattery, Page::SysDevices, Page::SysPrinters, Page::SysSoftware],
-            Category::Network => &[Page::NetDoctor, Page::NetTrace, Page::NetPing, Page::NetDns, Page::NetPublicIp, Page::NetPorts, Page::NetListen, Page::NetWifi, Page::NetShares],
+            Category::System => &[Page::SysOverview, Page::SysProcs, Page::SysStartup, Page::SysEvents, Page::SysServices, Page::SysHardware, Page::SysBattery, Page::SysTasks, Page::SysDevices, Page::SysPrinters, Page::SysSoftware],
+            Category::Network => &[Page::NetDoctor, Page::NetTrace, Page::NetPing, Page::NetDns, Page::NetPublicIp, Page::NetPorts, Page::NetListen, Page::NetWifi, Page::NetLan, Page::NetShares, Page::NetHosts],
             Category::Disk => &[
                 Page::DiskVolumes,
                 Page::DiskSmart,
@@ -70,7 +70,7 @@ impl Category {
             Category::Security => &[Page::SysSecurity, Page::SysAccounts],
             Category::Utilities => &[Page::UtilHash, Page::UtilSubnet, Page::UtilPass],
             Category::Fix => &[Page::FixIt],
-            Category::Reports => &[Page::Report],
+            Category::Reports => &[Page::HealthCheck, Page::Report],
         }
     }
 }
@@ -85,6 +85,7 @@ pub enum Page {
     SysServices,
     SysHardware,
     SysBattery,
+    SysTasks,
     SysDevices,
     SysPrinters,
     SysSoftware,
@@ -99,6 +100,8 @@ pub enum Page {
     NetPublicIp,
     NetWifi,
     NetShares,
+    NetLan,
+    NetHosts,
     DiskVolumes,
     DiskSmart,
     DiskSpace,
@@ -117,6 +120,7 @@ pub enum Page {
     UtilPass,
     FixIt,
     Report,
+    HealthCheck,
 }
 
 impl Page {
@@ -130,6 +134,10 @@ impl Page {
             Page::SysServices => "Services",
             Page::SysHardware => "Hardware inventory",
             Page::SysBattery => "Battery health",
+            Page::SysTasks => "Scheduled tasks",
+            Page::NetLan => "Local network scan",
+            Page::NetHosts => "Hosts file",
+            Page::HealthCheck => "Full health check",
             Page::SysDevices => "Problem devices",
             Page::SysPrinters => "Printers",
             Page::SysSoftware => "Software & updates",
@@ -190,6 +198,10 @@ impl Page {
             Page::NetPublicIp => i::GLOBE_HEMISPHERE_WEST,
             Page::NetWifi => i::WIFI_HIGH,
             Page::NetShares => i::LINK,
+            Page::NetLan => i::DEVICES,
+            Page::NetHosts => i::LIST_MAGNIFYING_GLASS,
+            Page::SysTasks => i::CALENDAR_CHECK,
+            Page::HealthCheck => i::HEART_STRAIGHT,
             Page::DiskVolumes => i::HARD_DRIVES,
             Page::DiskSmart => i::HEARTBEAT,
             Page::DiskSpace => i::CHART_PIE,
@@ -234,6 +246,10 @@ impl Page {
             Page::NetListen => "Which program is listening on which port, and whether it is open to the network.",
             Page::NetWifi => "Signal, channel, speed and crowding from nearby networks, with advice.",
             Page::NetPorts => "Check which TCP ports answer on a host.",
+            Page::SysTasks => "What runs by itself on a schedule, whether it works, and anything that looks odd.",
+            Page::NetLan => "Find every device on your local network, with its name and maker.",
+            Page::NetHosts => "The hosts file can silently redirect websites. See every entry and what is suspicious.",
+            Page::HealthCheck => "One pass over storage, memory, security, updates, battery, start-up, services and errors.",
             Page::NetShares => "Network drives mapped on this PC and whether they are connected.",
             Page::DiskSmart => "Deep drive health from S.M.A.R.T.: remapped sectors, wear, temperature, age.",
             Page::DiskVolumes => "Free space on every drive, plus physical drive health.",
@@ -253,6 +269,39 @@ impl Page {
             Page::UtilPass => "Strong random passwords from the OS secure random source.",
             Page::FixIt => "Safe, confirmed fixes for common Windows problems.",
             Page::Report => "System, volumes and network in one block you can paste into a ticket.",
+        }
+    }
+
+    /// Stable name used in saved settings and the `KITBAG_PAGE` launch option.
+    pub fn id(self) -> String {
+        format!("{self:?}")
+    }
+
+    pub fn all() -> Vec<Page> {
+        std::iter::once(Page::Home).chain(Category::ALL.iter().flat_map(|c| c.pages().iter().copied())).collect()
+    }
+
+    pub fn from_id(id: &str) -> Option<Page> {
+        Page::all().into_iter().find(|p| p.id().eq_ignore_ascii_case(id.trim()))
+    }
+
+    /// Search used by both the sidebar box and the Ctrl+K launcher: every word must appear
+    /// in the title, description or category name.
+    pub fn matches(self, query: &str) -> bool {
+        let hay = format!("{} {} {}", self.title(), self.blurb(), self.category().map(|c| c.name()).unwrap_or("")).to_lowercase();
+        query.to_lowercase().split_whitespace().all(|w| hay.contains(w))
+    }
+
+    /// Lower is a better match for `query` (title first, then description).
+    pub fn match_rank(self, query: &str) -> u8 {
+        let q = query.trim().to_lowercase();
+        let t = self.title().to_lowercase();
+        if t.starts_with(&q) {
+            0
+        } else if t.contains(&q) {
+            1
+        } else {
+            2
         }
     }
 
@@ -289,6 +338,24 @@ mod tests {
             assert_eq!(all.iter().filter(|x| *x == p).count(), 1, "{p:?} listed twice");
             assert!(p.category().is_some());
         }
-        assert_eq!(all.len(), 39); // everything except Home
+        assert_eq!(all.len(), 43); // everything except Home
+    }
+
+    #[test]
+    fn ids_round_trip() {
+        for p in Page::all() {
+            assert_eq!(Page::from_id(&p.id()), Some(p));
+        }
+        assert_eq!(Page::from_id("syshardware"), Some(Page::SysHardware));
+        assert_eq!(Page::from_id("nonsense"), None);
+    }
+
+    #[test]
+    fn search_needs_every_word() {
+        assert!(Page::SysHardware.matches("hardware serial"));
+        assert!(Page::SysHardware.matches("HARDWARE"));
+        assert!(!Page::SysHardware.matches("hardware wifi"));
+        assert!(Page::NetLan.match_rank("local") == 0);
+        assert!(Page::NetLan.match_rank("network") == 1);
     }
 }

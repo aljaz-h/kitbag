@@ -47,6 +47,10 @@ pub struct HealthReport {
     pub headline: String,
 }
 
+fn plural(n: usize, one: &str, many: &str) -> String {
+    format!("{n} {}", if n == 1 { one } else { many })
+}
+
 fn item(name: &str, status: Health, detail: impl Into<String>) -> HealthItem {
     HealthItem { name: name.into(), status, detail: detail.into() }
 }
@@ -119,19 +123,19 @@ pub fn security_and_updates(checks: &[SecurityCheck]) -> (HealthSection, HealthS
     };
     let sec_items = to_items(&|c| !is_update(c));
     let upd_items = to_items(&|c| is_update(c));
-    let say = |items: &[HealthItem], ok: &str, what: &str| -> String {
+    let say = |items: &[HealthItem], ok: &str, one: &str, many: &str| -> String {
         let bad = items.iter().filter(|i| i.status == Health::Bad || i.status == Health::Warning).count();
         let unk = items.iter().filter(|i| i.status == Health::Unknown).count();
         if bad > 0 {
-            format!("{bad} {what} need attention.")
+            format!("{} attention.", plural(bad, &format!("{one} needs"), &format!("{many} need")))
         } else if unk > 0 {
-            format!("{unk} could not be checked (try running as administrator).")
+            format!("{} be checked (try running as administrator).", plural(unk, "item could not", "items could not"))
         } else {
             ok.to_string()
         }
     };
-    let s1 = say(&sec_items, "Antivirus, firewall and system protection look good.", "security checks");
-    let s2 = say(&upd_items, "Windows is up to date and nothing is waiting for a restart.", "update checks");
+    let s1 = say(&sec_items, "Antivirus, firewall and system protection look good.", "security check", "security checks");
+    let s2 = say(&upd_items, "Windows is up to date and nothing is waiting for a restart.", "update check", "update checks");
     (section("security", "Security", s1, sec_items), section("updates", "Updates & restart", s2, upd_items))
 }
 
@@ -168,7 +172,7 @@ pub fn startup(items_in: &[StartupItem]) -> HealthSection {
         ));
     }
     let summary = if !missing.is_empty() {
-        format!("{} start-up entries are leftovers from removed programs.", missing.len())
+        format!("{} from removed programs.", plural(missing.len(), "start-up entry is a leftover", "start-up entries are leftovers"))
     } else if many {
         format!("{} programs start with Windows, which is a lot.", items_in.len())
     } else {
@@ -187,7 +191,7 @@ pub fn services(list: &[ServiceInfo]) -> HealthSection {
     if problems.is_empty() {
         return section("services", "Services", "All automatic services are running.", vec![item("Automatic services", Health::Good, "All running.")]);
     }
-    section("services", "Services", format!("{} automatic services are not running.", problems.len()), items)
+    section("services", "Services", format!("{} running.", plural(problems.len(), "automatic service is not", "automatic services are not")), items)
 }
 
 pub fn events(list: &[EventItem], days: u32) -> HealthSection {
@@ -206,7 +210,7 @@ pub fn events(list: &[EventItem], days: u32) -> HealthSection {
     } else if critical > 0 {
         format!("{critical} critical errors in the last {days} days.")
     } else {
-        format!("{} errors in the last {days} days.", list.len())
+        format!("{} in the last {days} days.", plural(list.len(), "error", "errors"))
     };
     section("events", "Recent errors", summary, items)
 }
@@ -413,6 +417,16 @@ mod tests {
         assert!(r.to_text().contains("[FAIL] Security"));
         let all_good = finish("pc".into(), 0, vec![memory(&summary(10, 1))]);
         assert_eq!(all_good.overall, Health::Good);
+    }
+
+    #[test]
+    fn grammar_is_right_for_one_and_many() {
+        let (one, _) = security_and_updates(&[chk("Firewall", Status::Bad)]);
+        assert_eq!(one.summary, "1 security check needs attention.");
+        let (many, _) = security_and_updates(&[chk("Firewall", Status::Bad), chk("Antivirus", Status::Warning)]);
+        assert_eq!(many.summary, "2 security checks need attention.");
+        let e = EventItem { time: "t".into(), log: "System".into(), provider: "Disk".into(), id: 7, level: "Error".into(), message: "bad".into() };
+        assert_eq!(events(&[e], 7).summary, "1 error in the last 7 days.");
     }
 
     #[test]

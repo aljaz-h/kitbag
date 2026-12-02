@@ -22,6 +22,8 @@ One small file, nothing to install: diagnose slow PCs, flaky networks, failing d
 - **Explains, not just dumps.** Results come with plain-language verdicts: "Traffic stops after hop 4", "3 sectors remapped: the surface is wearing out", "The PC shut down without a clean shutdown".
 - **Safe by default.** Almost everything is read-only. The few tools that change anything ask first.
 - **Private.** Kitbag never phones home. One tool (public IP lookup) contacts the internet, and only when you click it.
+- **Health at a glance.** The Home screen runs a quick check on start-up and shows traffic lights for storage, memory, security, updates, start-up programs, services and recent errors.
+- **Fast to use.** Press **Ctrl+K** to jump to any tool, star the ones you use most to pin them to the top of the sidebar, and click any table header to sort.
 - **Share what you find.** Save any result as text or a web page, or copy it into a ticket.
 - **Free and open source** under the GPL-3.0.
 
@@ -30,15 +32,21 @@ One small file, nothing to install: diagnose slow PCs, flaky networks, failing d
 <img src="docs/screenshots/fixit.png" alt="One-click fixes" width="440">
 </div>
 
+<div align="center">
+<img src="docs/screenshots/home-health.png" alt="Home health summary" width="440">
+<img src="docs/screenshots/launcher.png" alt="Ctrl+K quick launcher" width="440">
+</div>
+
 ## What's inside
 
 | | |
 |---|---|
-| **System** | Overview, top memory and disk users, startup programs, event-log errors explained, services, hardware inventory (serial numbers for warranty), battery health, problem devices and drivers, printers, installed software and available updates |
-| **Network** | Network doctor, traceroute, live ping graph, DNS lookup, public IP and ISP, port scanner, listening ports and the program behind each, Wi-Fi diagnostics, mapped drives |
+| **System** | Overview, top memory and disk users, startup programs, event-log errors explained, services, scheduled tasks, hardware inventory (serial numbers for warranty), battery health, problem devices and drivers, printers, installed software and available updates |
+| **Network** | Network doctor, traceroute, live ping graph, DNS lookup, public IP and ISP, port scanner, listening ports and the program behind each, Wi-Fi diagnostics, local network scan (every device with name and maker), mapped drives, hosts file viewer |
 | **Disk & Storage** | Volumes and health, SMART details, space analyzer, large and old files, duplicate finder, similar pictures, damaged or mislabeled files, cleanup assistant, empty folders, speed test, read-error scan, long paths, permissions |
 | **Security** | One-page security check (antivirus, firewall, BitLocker, updates, activation, Secure Boot, TPM), local accounts and administrators |
 | **Fix it** | One-click fixes: flush DNS, renew IP, restart Explorer, clear print queue, reset Winsock/TCP-IP, `sfc`, `DISM` (always asks first) |
+| **Reports** | Full health check (traffic lights with details), ticket report |
 | **Utilities** | File hashes (SHA-256, MD5), IPv4 subnet calculator, password generator, ticket report |
 
 <details>
@@ -56,6 +64,7 @@ One small file, nothing to install: diagnose slow PCs, flaky networks, failing d
 | | Battery health (Windows laptops) | `kb sys battery` |
 | | Problem devices and oldest drivers (Windows) | `kb sys devices` |
 | | Printers, status and queued jobs (Windows) | `kb sys printers` |
+| | Scheduled tasks, failing and suspicious ones flagged (Windows) | `kb sys tasks`, `kb sys tasks --all` |
 | | Installed software, and updates via winget (Windows) | `kb sys software`, `kb sys software --updates` |
 | Security | Security health check: antivirus, firewall, BitLocker, updates, activation, Secure Boot, TPM (Windows) | `kb sys security` |
 | | Local accounts and administrators (Windows) | `kb sys accounts` |
@@ -63,6 +72,8 @@ One small file, nothing to install: diagnose slow PCs, flaky networks, failing d
 | | Listening ports and the program behind each (Windows) | `kb net listen` |
 | | Wi-Fi diagnostics: signal, channel, crowding (Windows) | `kb net wifi` |
 | | Public IP address and ISP (asks ipinfo.io) | `kb net ip` |
+| | Local network scan: every device with name and maker (Windows) | `kb net lan` |
+| | Hosts file with suspicious redirects flagged | `kb net hosts` |
 | | Traceroute (where traffic stops) | `kb net trace example.com` |
 | | Ping graph: live latency, loss and jitter | `kb net ping 1.1.1.1 --count 30` |
 | | DNS lookup | `kb net dns example.com` |
@@ -86,7 +97,8 @@ One small file, nothing to install: diagnose slow PCs, flaky networks, failing d
 | | IPv4 subnet calculator | `kb util subnet 192.168.1.10/24` |
 | | Password generator | `kb util pass -l 20` |
 | Fix it | One-click fixes: flush DNS, reset Winsock/TCP-IP, restart Explorer, clear print queue, sfc, DISM (Windows, confirms first, most need admin) | `kb fix list`, `kb fix run flush-dns` |
-| Reports | Ticket report (system + volumes + network) | `kb report -o report.txt` |
+| Reports | Full health check: storage, memory, security, updates, battery, start-up, services, errors | `kb health` |
+| | Ticket report (system + volumes + network) | `kb report -o report.txt` |
 
 </details>
 

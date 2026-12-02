@@ -1,5 +1,6 @@
 //! Windows troubleshooting pages: startup programs, event log, Wi-Fi, listening ports, fixes.
 
+use crate::table::{col, col_w, Cell, SortKey};
 use crate::{theme, App, Msg};
 use eframe::egui::{self, RichText};
 use kitbag_core::repair;
@@ -10,7 +11,7 @@ fn note(ui: &mut egui::Ui, text: &str) {
     });
 }
 
-fn error_card(ui: &mut egui::Ui, e: &str) {
+pub(crate) fn error_card(ui: &mut egui::Ui, e: &str) {
     theme::card(ui, |ui| {
         ui.label(theme::warn_text(e));
     });
@@ -22,27 +23,33 @@ impl App {
             self.spawn(ctx, "Reading startup programs", |_| Msg::Startup(kitbag_core::startup::list()));
         }
         ui.label(theme::muted("To turn one off, use Task Manager > Startup apps. Kitbag only shows the list."));
-        match &self.startup {
-            Some(Err(e)) => error_card(ui, e),
+        match self.startup.clone() {
+            Some(Err(e)) => error_card(ui, &e),
             Some(Ok(v)) if v.is_empty() => note(ui, "No startup entries found."),
             Some(Ok(v)) => {
                 let missing = v.iter().filter(|i| i.target_missing).count();
-                ui.label(theme::muted(format!("{} entries, {} with a missing program (safe to remove)", v.len(), missing)));
-                for i in v {
-                    theme::card(ui, |ui| {
-                        ui.horizontal(|ui| {
-                            ui.label(RichText::new(&i.name).strong());
-                            ui.label(theme::muted(&i.scope));
-                            if i.target_missing {
-                                ui.label(theme::warn_text("program missing"));
-                            }
-                        });
-                        ui.monospace(&i.command);
-                        ui.label(theme::muted(&i.location));
-                    });
-                }
+                crate::charts::tile_row(ui, &[
+                    ("START WITH WINDOWS", v.len().to_string(), "programs", theme::TEXT),
+                    ("PROGRAM MISSING", missing.to_string(), "safe to remove", if missing > 0 { theme::WARN } else { theme::OK }),
+                ]);
+                ui.add_space(6.0);
+                let rows: Vec<Vec<Cell>> = v
+                    .iter()
+                    .map(|i| {
+                        vec![
+                            if i.target_missing { Cell::chip("MISSING", theme::WARN).sort_by(SortKey::Num(0.0)) } else { Cell::chip("OK", theme::OK).sort_by(SortKey::Num(1.0)) },
+                            Cell::text(i.name.clone()).strong(),
+                            Cell::text(i.scope.clone()).color(theme::MUTED),
+                            Cell::text(i.command.clone()).mono(),
+                            Cell::text(i.location.clone()).color(theme::MUTED),
+                        ]
+                    })
+                    .collect();
+                theme::card(ui, |ui| {
+                    self.table(ui, "startuptable", &[col("Status"), col_w("Name", 30), col("Applies to"), col_w("Command", 60), col_w("Where it is set", 40)], &rows, true);
+                });
             }
-            None => {}
+            None => crate::charts::empty_state(ui, egui_phosphor::regular::ROCKET_LAUNCH, "Not listed yet", "List the programs that launch with Windows, and find leftovers from programs you removed."),
         }
     }
 
@@ -81,7 +88,7 @@ impl App {
                     });
                 }
             }
-            None => {}
+            None => crate::charts::empty_state(ui, egui_phosphor::regular::WARNING_CIRCLE, "Log not read yet", "Read recent crashes and errors from the Windows logs, grouped and explained."),
         }
     }
 
@@ -125,7 +132,7 @@ impl App {
                     });
                 });
             }
-            None => {}
+            None => crate::charts::empty_state(ui, egui_phosphor::regular::WIFI_HIGH, "No diagnosis yet", "Check signal, channel and crowding, with advice on what to change."),
         }
     }
 
@@ -134,32 +141,33 @@ impl App {
             self.spawn(ctx, "Reading listening ports", |_| Msg::Listen(kitbag_core::listen::listeners()));
         }
         ui.label(theme::muted("\"Network\" means other computers can reach it; \"This PC\" means only local programs can."));
-        match &self.listen {
-            Some(Err(e)) => error_card(ui, e),
+        match self.listen.clone() {
+            Some(Err(e)) => error_card(ui, &e),
             Some(Ok(v)) if v.is_empty() => note(ui, "Nothing is listening."),
             Some(Ok(v)) => {
+                let exposed = v.iter().filter(|l| l.exposed).count();
+                crate::charts::tile_row(ui, &[
+                    ("LISTENING PORTS", v.len().to_string(), "", theme::TEXT),
+                    ("OPEN TO THE NETWORK", exposed.to_string(), "", if exposed > 0 { theme::WARN } else { theme::OK }),
+                ]);
+                ui.add_space(6.0);
+                let rows: Vec<Vec<Cell>> = v
+                    .iter()
+                    .map(|l| {
+                        vec![
+                            Cell::num(l.port as f64, l.port.to_string()).mono().strong(),
+                            Cell::text(format!("{} ({})", l.process, l.pid)),
+                            if l.exposed { Cell::chip("NETWORK", theme::WARN).sort_by(SortKey::Num(0.0)) } else { Cell::chip("THIS PC", theme::MUTED).sort_by(SortKey::Num(1.0)) },
+                            Cell::text(l.address.clone()).mono(),
+                            Cell::text(l.note.clone().unwrap_or_default()),
+                        ]
+                    })
+                    .collect();
                 theme::card(ui, |ui| {
-                    egui::Grid::new("listengrid").num_columns(5).spacing([18.0, 4.0]).striped(true).show(ui, |ui| {
-                        for h in ["Port", "Program", "Reachable from", "Address", "Note"] {
-                            ui.label(theme::muted(h));
-                        }
-                        ui.end_row();
-                        for l in v {
-                            ui.monospace(l.port.to_string());
-                            ui.label(format!("{} ({})", l.process, l.pid));
-                            if l.exposed {
-                                ui.label(theme::warn_text("Network"));
-                            } else {
-                                ui.label(theme::muted("This PC"));
-                            }
-                            ui.monospace(&l.address);
-                            ui.label(l.note.clone().unwrap_or_default());
-                            ui.end_row();
-                        }
-                    });
+                    self.table(ui, "listentable", &[col("Port"), col_w("Program", 36), col("Reachable from"), col("Address"), col_w("Note", 50)], &rows, true);
                 });
             }
-            None => {}
+            None => crate::charts::empty_state(ui, egui_phosphor::regular::PLUGS, "Not listed yet", "See which programs are listening on which ports, and which ones other computers can reach."),
         }
     }
 
@@ -243,7 +251,7 @@ impl App {
                     (egui_phosphor::regular::ARROWS_CLOCKWISE, "Charge cycles", b.cycles.map(|c| c.to_string()).unwrap_or("not reported".into())),
                 ]);
             }
-            None => {}
+            None => crate::charts::empty_state(ui, egui_phosphor::regular::BATTERY_FULL, "Not checked yet", "See how much charge the battery holds compared with when it was new."),
         }
     }
 
@@ -260,13 +268,14 @@ impl App {
             });
             ui.label(theme::muted("\"Problems\" = set to start automatically but not running. Some are meant to stop after their job is done. Kitbag only shows services; use services.msc to change them."));
         });
-        match &self.services {
-            Some(Err(e)) => error_card(ui, e),
+        match self.services.clone() {
+            Some(Err(e)) => error_card(ui, &e),
             Some(Ok(v)) => {
                 let f = self.services_filter.trim().to_lowercase();
+                let mode = self.services_mode;
                 let shown: Vec<_> = v
                     .iter()
-                    .filter(|s| match self.services_mode {
+                    .filter(|s| match mode {
                         0 => s.problem,
                         1 => s.state.eq_ignore_ascii_case("Running"),
                         _ => true,
@@ -274,27 +283,29 @@ impl App {
                     .filter(|s| f.is_empty() || s.name.to_lowercase().contains(&f) || s.display_name.to_lowercase().contains(&f))
                     .collect();
                 ui.label(theme::muted(format!("{} of {} services shown, {} flagged", shown.len(), v.len(), v.iter().filter(|s| s.problem).count())));
+                let rows: Vec<Vec<Cell>> = shown
+                    .iter()
+                    .map(|s| {
+                        let state = if s.problem {
+                            Cell::chip(s.state.to_uppercase(), theme::WARN).sort_by(SortKey::Num(0.0))
+                        } else if s.state.eq_ignore_ascii_case("Running") {
+                            Cell::chip("RUNNING", theme::OK).sort_by(SortKey::Num(1.0))
+                        } else {
+                            Cell::chip(s.state.to_uppercase(), theme::MUTED).sort_by(SortKey::Num(2.0))
+                        };
+                        vec![
+                            Cell::text(format!("{}  ({})", s.display_name, s.name)).strong(),
+                            state,
+                            Cell::text(s.start_mode.clone()),
+                            Cell::text(s.account.clone()).color(theme::MUTED),
+                        ]
+                    })
+                    .collect();
                 theme::card(ui, |ui| {
-                    egui::Grid::new("svcgrid").num_columns(4).spacing([18.0, 4.0]).striped(true).show(ui, |ui| {
-                        for h in ["Service", "State", "Starts", "Runs as"] {
-                            ui.label(theme::muted(h));
-                        }
-                        ui.end_row();
-                        for s in shown.iter().take(600) {
-                            ui.label(format!("{}  ({})", s.display_name, s.name));
-                            if s.problem {
-                                ui.label(theme::warn_text(&s.state));
-                            } else {
-                                ui.label(&s.state);
-                            }
-                            ui.label(&s.start_mode);
-                            ui.label(theme::muted(&s.account));
-                            ui.end_row();
-                        }
-                    });
+                    self.table(ui, "svctable", &[col_w("Service", 60), col("State"), col("Starts"), col_w("Runs as", 30)], &rows, false);
                 });
             }
-            None => {}
+            None => crate::charts::empty_state(ui, egui_phosphor::regular::GEAR_SIX, "Not listed yet", "List Windows services and spot automatic ones that are not running."),
         }
     }
 
@@ -346,7 +357,7 @@ impl App {
                     }
                 }
             }
-            None => {}
+            None => crate::charts::empty_state(ui, egui_phosphor::regular::DESKTOP_TOWER, "Not read yet", "Read the model, serial number, BIOS, processor, memory and graphics."),
         }
     }
 
@@ -378,7 +389,7 @@ impl App {
                 ]);
                 ui.label(theme::muted("Location is approximate and often reflects the ISP's hub, not your street."));
             }
-            None => {}
+            None => crate::charts::empty_state(ui, egui_phosphor::regular::GLOBE, "Not looked up yet", "See the address the internet sees for this connection, and who your ISP is."),
         }
     }
 

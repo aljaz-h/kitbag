@@ -33,3 +33,4 @@ pub mod hosts;
 pub mod lan;
 pub mod tasks;
 pub mod healthreport;
+pub mod settings;

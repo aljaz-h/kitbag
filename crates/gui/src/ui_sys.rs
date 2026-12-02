@@ -1,3 +1,4 @@
+use crate::table::{col, col_w, Cell};
 use crate::{theme, App, Msg};
 use eframe::egui::{self, RichText};
 use kitbag_core::system::{self, human_bytes, human_duration};
@@ -90,32 +91,34 @@ impl App {
 
         if !self.procs.is_empty() {
             theme::section(ui, "Memory");
+            let rows: Vec<Vec<Cell>> = self
+                .procs
+                .iter()
+                .map(|p| vec![Cell::text(p.name.clone()).strong(), Cell::num(p.memory_bytes as f64, human_bytes(p.memory_bytes)).mono(), Cell::num(p.pid as f64, p.pid.to_string()).color(theme::MUTED)])
+                .collect();
             theme::card(ui, |ui| {
-                egui::Grid::new("procs").striped(true).num_columns(3).spacing([24.0, 4.0]).show(ui, |ui| {
-                    for p in &self.procs {
-                        ui.label(theme::muted(p.pid.to_string()));
-                        ui.label(RichText::new(human_bytes(p.memory_bytes)).monospace());
-                        ui.label(&p.name);
-                        ui.end_row();
-                    }
-                });
+                self.table(ui, "procstable", &[col_w("Program", 40), col("Memory"), col("PID")], &rows, true);
             });
         }
-        if let Some(io) = &self.io_procs {
+        if let Some(io) = self.io_procs.clone() {
             theme::section(ui, "Disk activity during the sample");
             theme::card(ui, |ui| {
                 if io.is_empty() {
                     ui.label(theme::muted("No process touched the disk during the sample."));
+                    return;
                 }
-                egui::Grid::new("io").striped(true).num_columns(4).spacing([24.0, 4.0]).show(ui, |ui| {
-                    for p in io {
-                        ui.label(theme::muted(p.pid.to_string()));
-                        ui.label(RichText::new(format!("read {}", human_bytes(p.read_bytes))).monospace());
-                        ui.label(RichText::new(format!("wrote {}", human_bytes(p.written_bytes))).monospace());
-                        ui.label(&p.name);
-                        ui.end_row();
-                    }
-                });
+                let rows: Vec<Vec<Cell>> = io
+                    .iter()
+                    .map(|p| {
+                        vec![
+                            Cell::text(p.name.clone()).strong(),
+                            Cell::num(p.read_bytes as f64, human_bytes(p.read_bytes)).mono(),
+                            Cell::num(p.written_bytes as f64, human_bytes(p.written_bytes)).mono(),
+                            Cell::num(p.pid as f64, p.pid.to_string()).color(theme::MUTED),
+                        ]
+                    })
+                    .collect();
+                self.table(ui, "iotable", &[col_w("Program", 40), col("Read"), col("Written"), col("PID")], &rows, false);
             });
         }
     }

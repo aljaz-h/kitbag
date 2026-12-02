@@ -2,6 +2,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod charts;
+mod table;
+mod ui_new;
 mod pages;
 mod theme;
 mod ui_disk;
@@ -51,6 +53,8 @@ enum Msg {
     Services(Result<Vec<kitbag_core::services::ServiceInfo>, String>),
     Hardware(Result<kitbag_core::hardware::Inventory, String>),
     PublicIp(Result<kitbag_core::publicip::PublicIp, String>),
+    Tasks(Result<Vec<kitbag_core::tasks::TaskInfo>, String>),
+    Lan(Result<kitbag_core::lan::ScanResult, String>),
     Startup(Result<Vec<kitbag_core::startup::StartupItem>, String>),
     Events(Result<Vec<kitbag_core::eventlog::EventItem>, String>),
     Wifi(Result<kitbag_core::wifi::WifiReport, String>),
@@ -71,6 +75,10 @@ struct App {
     page: Page,
     open_cat: Option<Category>,
     nav_filter: String,
+    settings: kitbag_core::settings::Settings,
+    palette_open: bool,
+    palette_query: String,
+    palette_sel: usize,
 
     tx: Sender<Msg>,
     rx: Receiver<Msg>,
@@ -132,6 +140,13 @@ struct App {
     ping_samples: Arc<std::sync::Mutex<Vec<Option<f64>>>>,
     export_msg: Option<Result<std::path::PathBuf, String>>,
     battery: Option<Result<kitbag_core::battery::BatteryInfo, String>>,
+    health_report: Arc<std::sync::Mutex<ui_new::HealthState>>,
+    health_started: bool,
+    tables: std::collections::HashMap<String, table::TableState>,
+    tasks: Option<Result<Vec<kitbag_core::tasks::TaskInfo>, String>>,
+    tasks_all: bool,
+    lan: Option<Result<kitbag_core::lan::ScanResult, String>>,
+    hosts: Option<Result<kitbag_core::hosts::HostsFile, String>>,
     services: Option<Result<Vec<kitbag_core::services::ServiceInfo>, String>>,
     services_filter: String,
     services_mode: u8,
@@ -195,6 +210,10 @@ impl App {
             page: Page::Home,
             open_cat: None,
             nav_filter: String::new(),
+            settings: kitbag_core::settings::Settings::load(),
+            palette_open: false,
+            palette_query: String::new(),
+            palette_sel: 0,
             tx,
             rx,
             busy: false,
@@ -249,6 +268,13 @@ impl App {
             ping_samples: Arc::new(std::sync::Mutex::new(Vec::new())),
             export_msg: None,
             battery: None,
+            health_report: Arc::new(std::sync::Mutex::new(ui_new::HealthState::default())),
+            health_started: false,
+            tables: std::collections::HashMap::new(),
+            tasks: None,
+            tasks_all: false,
+            lan: None,
+            hosts: None,
             services: None,
             services_filter: String::new(),
             services_mode: 0,
@@ -293,9 +319,7 @@ impl App {
         }
         let Ok(want) = std::env::var("KITBAG_PAGE") else { return };
         let want = want.to_lowercase();
-        let found = std::iter::once(Page::Home)
-            .chain(Category::ALL.iter().flat_map(|c| c.pages().iter().copied()))
-            .find(|p| format!("{p:?}").to_lowercase() == want);
+        let found = Page::from_id(&want);
         let Some(page) = found else { return };
         self.go(page);
         if std::env::var_os("KITBAG_AUTORUN").is_some() {
@@ -305,6 +329,14 @@ impl App {
                 Page::DiskCleanup => self.start_measure_cleanup(ctx),
                 Page::Report => self.start_report(ctx),
                 Page::NetPing => self.start_ping(ctx),
+                Page::HealthCheck => self.start_health_check(ctx),
+                Page::NetHosts => self.hosts = Some(kitbag_core::hosts::read()),
+                Page::SysTasks => {
+                    self.spawn(ctx, "Reading scheduled tasks", |_| Msg::Tasks(kitbag_core::tasks::list(false)));
+                }
+                Page::NetLan => {
+                    self.spawn(ctx, "Scanning the local network", |_| Msg::Lan(kitbag_core::lan::scan()));
+                }
                 Page::DiskVolumes => self.start_health(ctx),
                 Page::DiskSpeed => {
                     let (dir, mb) = (self.target_path(), self.speed_mb);
@@ -317,6 +349,10 @@ impl App {
 
     /// Navigate to a page and expand its sidebar group.
     fn go(&mut self, page: Page) {
+        if page != Page::Home && !self.settings.is_favourite(&page.id()) {
+            self.settings.touch_recent(&page.id());
+            let _ = self.settings.save();
+        }
         self.page = page;
         self.open_cat = page.category();
         self.status.clear();
@@ -375,6 +411,8 @@ impl App {
                 Msg::Services(r) => self.services = Some(r),
                 Msg::Hardware(r) => self.hardware = Some(r),
                 Msg::PublicIp(r) => self.public_ip = Some(r),
+                Msg::Tasks(r) => self.tasks = Some(r),
+                Msg::Lan(r) => self.lan = Some(r),
                 Msg::Startup(r) => self.startup = Some(r),
                 Msg::Events(r) => self.events = Some(r),
                 Msg::Wifi(r) => self.wifi = Some(r),
@@ -478,6 +516,11 @@ impl App {
 impl eframe::App for App {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.poll();
+        self.palette_keys(ctx);
+        if !self.health_started {
+            self.health_started = true;
+            self.start_health_check(ctx);
+        }
         if self.busy {
             ctx.request_repaint_after(Duration::from_millis(150));
         }
@@ -501,7 +544,11 @@ impl eframe::App for App {
             .show(ctx, |ui| {
                 egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                     let crumb = self.page.category().map(|c| c.name()).unwrap_or("Kitbag");
-                    theme::page_header(ui, crumb, self.page.icon(), self.page.title(), self.page.blurb());
+                    let pinned = (self.page != Page::Home).then(|| self.settings.is_favourite(&self.page.id()));
+                    if theme::page_header(ui, crumb, self.page.icon(), self.page.title(), self.page.blurb(), pinned) {
+                        self.settings.toggle_favourite(&self.page.id());
+                        let _ = self.settings.save();
+                    }
                     if self.page.uses_path() {
                         self.path_bar(ui);
                     }
@@ -546,6 +593,10 @@ impl eframe::App for App {
                         Page::UtilSubnet => self.ui_util_subnet(ui),
                         Page::UtilPass => self.ui_util_pass(ui),
                         Page::Report => self.ui_util_report(ui, ctx),
+                        Page::HealthCheck => self.ui_health(ui, ctx),
+                        Page::SysTasks => self.ui_sys_tasks(ui, ctx),
+                        Page::NetLan => self.ui_net_lan(ui, ctx),
+                        Page::NetHosts => self.ui_net_hosts(ui, ctx),
                     }
                     self.export_bar(ui, ctx);
                 });
@@ -553,6 +604,7 @@ impl eframe::App for App {
 
         self.cleanup_confirm_window(ctx);
         self.repair_confirm_window(ctx);
+        self.palette_window(ctx);
     }
 }
 
@@ -608,47 +660,72 @@ impl App {
                 };
 
                 let filter = self.nav_filter.trim().to_lowercase();
-                if !filter.is_empty() {
-                    // Search mode: a flat list of matching tools.
-                    let mut any = false;
-                    for cat in Category::ALL {
-                        for page in cat.pages() {
-                            let hay = format!("{} {} {}", page.title(), page.blurb(), cat.name()).to_lowercase();
-                            if hay.contains(&filter) {
-                                any = true;
-                                if nav_button(ui, self.page == *page, page.icon(), page.title()) {
-                                    goto = Some(*page);
-                                }
+                let current = self.page;
+                egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+                    if !filter.is_empty() {
+                        // Search mode: a flat list of matching tools, best matches first.
+                        let mut hits: Vec<Page> = Page::all().into_iter().filter(|p| *p != Page::Home && p.matches(&filter)).collect();
+                        hits.sort_by_key(|p| p.match_rank(&filter));
+                        for page in &hits {
+                            if nav_button(ui, current == *page, page.icon(), page.title()) {
+                                goto = Some(*page);
+                            }
+                        }
+                        if hits.is_empty() {
+                            ui.label(theme::muted("No tools match."));
+                        }
+                        return;
+                    }
+
+                    if nav_button(ui, current == Page::Home, Page::Home.icon(), "Home") {
+                        goto = Some(Page::Home);
+                    }
+                    let favs: Vec<Page> = self.settings.favourites.iter().filter_map(|id| Page::from_id(id)).collect();
+                    if !favs.is_empty() {
+                        ui.add_space(6.0);
+                        ui.label(RichText::new(format!("{}  FAVOURITES", egui_phosphor::regular::STAR)).size(12.5).strong().color(theme::WARN));
+                        for page in &favs {
+                            if nav_button(ui, current == *page, page.icon(), page.title()) {
+                                goto = Some(*page);
                             }
                         }
                     }
-                    if !any {
-                        ui.label(theme::muted("No tools match."));
-                    }
-                    return;
-                }
-
-                if nav_button(ui, self.page == Page::Home, Page::Home.icon(), "Home") {
-                    goto = Some(Page::Home);
-                }
-                ui.add_space(6.0);
-                for cat in Category::ALL {
-                    let open = self.open_cat == Some(cat);
-                    let title = RichText::new(format!("{}  {}", cat.icon(), cat.name().to_uppercase())).size(12.5).strong().color(theme::MUTED);
-                    let resp = egui::CollapsingHeader::new(title)
-                        .id_salt(cat.name())
-                        .open(Some(open))
-                        .show(ui, |ui| {
-                            for page in cat.pages() {
-                                if nav_button(ui, self.page == *page, page.icon(), page.title()) {
-                                    goto = Some(*page);
-                                }
+                    let recents: Vec<Page> = self
+                        .settings
+                        .recents
+                        .iter()
+                        .filter_map(|id| Page::from_id(id))
+                        .filter(|p| !favs.contains(p) && *p != Page::Home)
+                        .take(4)
+                        .collect();
+                    if !recents.is_empty() {
+                        ui.add_space(6.0);
+                        ui.label(RichText::new(format!("{}  RECENT", egui_phosphor::regular::CLOCK_COUNTER_CLOCKWISE)).size(12.5).strong().color(theme::MUTED));
+                        for page in &recents {
+                            if nav_button(ui, current == *page, page.icon(), page.title()) {
+                                goto = Some(*page);
                             }
-                        });
-                    if resp.header_response.clicked() {
-                        self.open_cat = if open { None } else { Some(cat) };
+                        }
                     }
-                }
+                    ui.add_space(6.0);
+                    for cat in Category::ALL {
+                        let open = self.open_cat == Some(cat);
+                        let title = RichText::new(format!("{}  {}", cat.icon(), cat.name().to_uppercase())).size(12.5).strong().color(theme::MUTED);
+                        let resp = egui::CollapsingHeader::new(title)
+                            .id_salt(cat.name())
+                            .open(Some(open))
+                            .show(ui, |ui| {
+                                for page in cat.pages() {
+                                    if nav_button(ui, current == *page, page.icon(), page.title()) {
+                                        goto = Some(*page);
+                                    }
+                                }
+                            });
+                        if resp.header_response.clicked() {
+                            self.open_cat = if open { None } else { Some(cat) };
+                        }
+                    }
+                });
             });
         if let Some(p) = goto {
             self.go(p);

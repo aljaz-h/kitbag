@@ -8,6 +8,9 @@ impl App {
         if self.run_button(ui, "Run diagnostics") {
             self.start_doctor(ctx);
         }
+if self.checks.is_empty() && !self.busy {
+            crate::charts::empty_state(ui, egui_phosphor::regular::STETHOSCOPE, "No diagnosis yet", "Run the diagnostics to check each network layer and find out where it breaks.");
+        }
         if !self.checks.is_empty() {
             theme::card(ui, |ui| {
                 for c in &self.checks {
@@ -42,6 +45,9 @@ impl App {
             });
             ui.label(theme::muted("Takes up to a minute or two when routers do not answer."));
         });
+if self.trace_result.is_none() && !self.busy {
+            crate::charts::empty_state(ui, egui_phosphor::regular::SIGNPOST, "No trace yet", "See every router between this PC and a destination, and where traffic stops.");
+        }
         if let Some(r) = &self.trace_result {
             if let Some(e) = &r.error {
                 theme::card(ui, |ui| {
@@ -162,7 +168,7 @@ impl App {
                     ui.label(theme::warn_text(e));
                 });
             }
-            None => {}
+            None => crate::charts::empty_state(ui, egui_phosphor::regular::LINK, "Not read yet", "Show the network drives mapped on this PC and whether they are connected."),
         }
     }
 }
