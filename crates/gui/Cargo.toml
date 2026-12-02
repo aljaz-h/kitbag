@@ -1,0 +1,14 @@
+[package]
+name = "kitbag-gui"
+version.workspace = true
+edition.workspace = true
+
+[[bin]]
+name = "kitbag"
+path = "src/main.rs"
+
+[dependencies]
+kitbag-core = { path = "../core" }
+eframe = "0.30"
+serde_json.workspace = true
+egui-phosphor = "0.8"

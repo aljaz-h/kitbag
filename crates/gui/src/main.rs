@@ -1,0 +1,628 @@
+// No console window next to the GUI in release builds on Windows.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod pages;
+mod theme;
+mod ui_disk;
+mod ui_home;
+mod ui_net;
+mod ui_sys;
+mod ui_util;
+
+use eframe::egui::{self, RichText};
+use kitbag_core::disk::{self, CleanupStats, CleanupTarget, DirNode, DupGroup, FoundFile, Progress, ReadScanReport, SpeedResult, VolumeInfo};
+use kitbag_core::platform::PhysicalDisk;
+use kitbag_core::system::{self, IoProc, ProcInfo};
+use kitbag_core::{files, net, password, report};
+use pages::{Category, Page};
+use std::path::PathBuf;
+use std::sync::mpsc::{channel, Receiver, Sender};
+use std::sync::Arc;
+use std::time::Duration;
+
+/// Results sent from worker threads back to the UI thread.
+enum Msg {
+    Doctor(Vec<net::Check>, String),
+    Ports(Vec<net::PortResult>),
+    Dns(net::DnsResult),
+    Shares(Result<String, String>),
+    Hash(Result<files::FileHashes, String>),
+    Report(String),
+    Procs(Vec<ProcInfo>),
+    IoProcs(Vec<IoProc>),
+    Health(Result<Vec<PhysicalDisk>, String>),
+    /// The scan result and how many folders could not be read.
+    Tree(DirNode, u64),
+    Large(Vec<FoundFile>),
+    Dupes(Vec<DupGroup>),
+    Empty(Vec<String>),
+    CleanupMeasured(Vec<CleanupStats>),
+    CleanupDone(CleanupStats),
+    Speed(Result<SpeedResult, String>),
+    Scan(ReadScanReport),
+    LongPaths(Vec<(usize, String)>),
+    Perms(Result<String, String>),
+}
+
+struct App {
+    page: Page,
+    open_cat: Option<Category>,
+    nav_filter: String,
+
+    tx: Sender<Msg>,
+    rx: Receiver<Msg>,
+    busy: bool,
+    job_name: String,
+    progress: Arc<Progress>,
+    status: String,
+
+    // system
+    summary: system::SystemSummary,
+    volumes: Vec<VolumeInfo>,
+    procs: Vec<ProcInfo>,
+    io_procs: Option<Vec<IoProc>>,
+
+    // network
+    checks: Vec<net::Check>,
+    diagnosis: String,
+    dns_host: String,
+    dns_result: Option<net::DnsResult>,
+    port_host: String,
+    port_spec: String,
+    show_closed: bool,
+    port_results: Vec<net::PortResult>,
+    shares: Option<Result<String, String>>,
+
+    // disk (one shared target path for the path-based tools)
+    disk_path: String,
+    health: Option<Result<Vec<PhysicalDisk>, String>>,
+    tree: Option<DirNode>,
+    tree_skipped: u64,
+    tree_depth: usize,
+    large_min_mb: u64,
+    large_days: u64,
+    large_ext: String,
+    large_top: usize,
+    large: Option<Vec<FoundFile>>,
+    dup_min_mb: u64,
+    dupes: Option<Vec<DupGroup>>,
+    cleanup_targets: Vec<CleanupTarget>,
+    cleanup_stats: Vec<Option<CleanupStats>>,
+    cleanup_sel: Vec<bool>,
+    cleanup_confirm: bool,
+    cleanup_result: Option<CleanupStats>,
+    empty_dirs: Option<Vec<String>>,
+    speed_mb: u64,
+    speed: Option<Result<SpeedResult, String>>,
+    scan_slow_ms: u64,
+    scan: Option<ReadScanReport>,
+    long_limit: usize,
+    long_paths: Option<Vec<(usize, String)>>,
+    perms: Option<Result<String, String>>,
+
+    // utilities
+    hash_path: String,
+    hash_result: Option<Result<files::FileHashes, String>>,
+    cidr: String,
+    pw_len: usize,
+    pw_symbols: bool,
+    pw_out: String,
+
+    // report
+    report_text: String,
+    report_path: String,
+}
+
+fn home_dir() -> String {
+    std::env::var("USERPROFILE")
+        .or_else(|_| std::env::var("HOME"))
+        .unwrap_or_else(|_| ".".into())
+}
+
+impl App {
+    fn new() -> Self {
+        let (tx, rx) = channel();
+        let volumes = disk::volumes();
+        let targets = disk::cleanup_targets();
+        let n = targets.len();
+        let default_path = if cfg!(windows) {
+            volumes
+                .iter()
+                .find(|v| v.mount.to_uppercase().starts_with("C:"))
+                .map(|v| v.mount.clone())
+                .unwrap_or_else(home_dir)
+        } else {
+            home_dir()
+        };
+        Self {
+            page: Page::Home,
+            open_cat: None,
+            nav_filter: String::new(),
+            tx,
+            rx,
+            busy: false,
+            job_name: String::new(),
+            progress: Arc::new(Progress::new()),
+            status: String::new(),
+            summary: system::summary(),
+            volumes,
+            procs: Vec::new(),
+            io_procs: None,
+            checks: Vec::new(),
+            diagnosis: String::new(),
+            dns_host: "example.com".into(),
+            dns_result: None,
+            port_host: "127.0.0.1".into(),
+            port_spec: "22,80,443,3389,8000-8010".into(),
+            show_closed: false,
+            port_results: Vec::new(),
+            shares: None,
+            disk_path: default_path,
+            health: None,
+            tree: None,
+            tree_skipped: 0,
+            tree_depth: 3,
+            large_min_mb: 100,
+            large_days: 0,
+            large_ext: String::new(),
+            large_top: 50,
+            large: None,
+            dup_min_mb: 1,
+            dupes: None,
+            cleanup_targets: targets,
+            cleanup_stats: vec![None; n],
+            cleanup_sel: vec![false; n],
+            cleanup_confirm: false,
+            cleanup_result: None,
+            empty_dirs: None,
+            speed_mb: 256,
+            speed: None,
+            scan_slow_ms: 500,
+            scan: None,
+            long_limit: 260,
+            long_paths: None,
+            perms: None,
+            hash_path: String::new(),
+            hash_result: None,
+            cidr: "192.168.1.10/24".into(),
+            pw_len: 16,
+            pw_symbols: true,
+            pw_out: password::generate(16, true).unwrap_or_default(),
+            report_text: String::new(),
+            report_path: format!("{}{}kitbag-report.txt", home_dir(), std::path::MAIN_SEPARATOR),
+        }
+    }
+
+    /// Optional launch shortcut: `KITBAG_PAGE=diskspace kitbag` opens that tool directly
+    /// (page names are the enum names, case-insensitive). `KITBAG_AUTORUN=1` also starts
+    /// the page's main scan; handy for shortcuts and screenshots.
+    fn apply_launch_options(&mut self, ctx: &egui::Context) {
+        let Ok(want) = std::env::var("KITBAG_PAGE") else { return };
+        let want = want.to_lowercase();
+        let found = std::iter::once(Page::Home)
+            .chain(Category::ALL.iter().flat_map(|c| c.pages().iter().copied()))
+            .find(|p| format!("{p:?}").to_lowercase() == want);
+        let Some(page) = found else { return };
+        self.go(page);
+        if std::env::var_os("KITBAG_AUTORUN").is_some() {
+            match page {
+                Page::NetDoctor => self.start_doctor(ctx),
+                Page::DiskSpace => self.start_tree(ctx),
+                Page::DiskCleanup => self.start_measure_cleanup(ctx),
+                Page::Report => self.start_report(ctx),
+                Page::DiskVolumes => self.start_health(ctx),
+                _ => {}
+            }
+        }
+    }
+
+    /// Navigate to a page and expand its sidebar group.
+    fn go(&mut self, page: Page) {
+        self.page = page;
+        self.open_cat = page.category();
+        self.status.clear();
+    }
+
+    /// Run `job` on a background thread; the UI stays responsive and can cancel.
+    fn spawn<F>(&mut self, ctx: &egui::Context, name: &str, job: F)
+    where
+        F: FnOnce(&Progress) -> Msg + Send + 'static,
+    {
+        self.busy = true;
+        self.job_name = name.into();
+        self.status.clear();
+        let prog = Arc::new(Progress::new());
+        self.progress = prog.clone();
+        let tx = self.tx.clone();
+        let ctx = ctx.clone();
+        std::thread::spawn(move || {
+            let msg = job(&prog);
+            let _ = tx.send(msg);
+            ctx.request_repaint();
+        });
+    }
+
+    fn poll(&mut self) {
+        while let Ok(msg) = self.rx.try_recv() {
+            self.busy = false;
+            match msg {
+                Msg::Doctor(c, d) => {
+                    self.checks = c;
+                    self.diagnosis = d;
+                }
+                Msg::Ports(r) => self.port_results = r,
+                Msg::Dns(r) => self.dns_result = Some(r),
+                Msg::Shares(r) => self.shares = Some(r),
+                Msg::Hash(r) => self.hash_result = Some(r),
+                Msg::Report(t) => self.report_text = t,
+                Msg::Procs(p) => self.procs = p,
+                Msg::IoProcs(p) => self.io_procs = Some(p),
+                Msg::Health(h) => self.health = Some(h),
+                Msg::Tree(t, skipped) => {
+                    self.tree = Some(t);
+                    self.tree_skipped = skipped;
+                }
+                Msg::Large(l) => self.large = Some(l),
+                Msg::Dupes(d) => self.dupes = Some(d),
+                Msg::Empty(e) => self.empty_dirs = Some(e),
+                Msg::CleanupMeasured(s) => {
+                    self.cleanup_stats = s.into_iter().map(Some).collect();
+                }
+                Msg::CleanupDone(s) => {
+                    self.cleanup_result = Some(s);
+                    self.cleanup_stats = vec![None; self.cleanup_targets.len()];
+                    self.volumes = disk::volumes();
+                }
+                Msg::Speed(r) => self.speed = Some(r),
+                Msg::Scan(r) => self.scan = Some(r),
+                Msg::LongPaths(l) => self.long_paths = Some(l),
+                Msg::Perms(r) => self.perms = Some(r),
+            }
+            // A cancelled scan returns whatever it had found so far; say so on every page.
+            if self.progress.is_cancelled() {
+                self.status = "Cancelled - results are incomplete".into();
+            }
+        }
+    }
+
+    // ---- job starters (also used by the Home quick actions) ----
+
+    fn start_doctor(&mut self, ctx: &egui::Context) {
+        self.spawn(ctx, "Network doctor", |_| {
+            let c = net::network_doctor();
+            let d = net::diagnose(&c);
+            Msg::Doctor(c, d)
+        });
+    }
+
+    fn start_report(&mut self, ctx: &egui::Context) {
+        self.spawn(ctx, "Building report", |_| Msg::Report(report::build().to_text()));
+    }
+
+    fn start_tree(&mut self, ctx: &egui::Context) {
+        let path = PathBuf::from(self.disk_path.trim().trim_matches('"'));
+        let depth = self.tree_depth;
+        self.spawn(ctx, "Scanning folder sizes", move |p| {
+            let tree = disk::scan_tree(&path, depth, p);
+            Msg::Tree(tree, p.skipped())
+        });
+    }
+
+    fn start_measure_cleanup(&mut self, ctx: &egui::Context) {
+        let targets = self.cleanup_targets.clone();
+        self.spawn(ctx, "Measuring cleanup targets", move |p| {
+            Msg::CleanupMeasured(targets.iter().map(|t| disk::measure_target(t, p)).collect())
+        });
+    }
+
+    fn start_health(&mut self, ctx: &egui::Context) {
+        self.spawn(ctx, "Reading drive health", |_| Msg::Health(kitbag_core::platform::physical_disks()));
+    }
+
+    fn start_hash(&mut self, ctx: &egui::Context) {
+        let p = PathBuf::from(self.hash_path.trim().trim_matches('"'));
+        self.spawn(ctx, "Hashing file", move |_| Msg::Hash(files::hash_file(&p)));
+    }
+
+    fn target_path(&self) -> PathBuf {
+        PathBuf::from(self.disk_path.trim().trim_matches('"'))
+    }
+
+    // ---- small shared widgets ----
+
+    /// "Target" bar shared by all path-based disk tools, with a drive picker.
+    fn path_bar(&mut self, ui: &mut egui::Ui) {
+        theme::card(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.label(theme::muted("Target"));
+                ui.add(egui::TextEdit::singleline(&mut self.disk_path).desired_width(ui.available_width() - 120.0));
+                egui::ComboBox::from_id_salt("drivepick")
+                    .selected_text("Drives")
+                    .width(80.0)
+                    .show_ui(ui, |ui| {
+                        for v in &self.volumes {
+                            if ui.selectable_label(false, format!("{}  ({})", v.mount, v.kind)).clicked() {
+                                self.disk_path = v.mount.clone();
+                            }
+                        }
+                    });
+            });
+            ui.label(theme::muted("Type a path, pick a drive, or drag a folder onto the window."));
+        });
+        ui.add_space(4.0);
+    }
+
+    fn run_button(&self, ui: &mut egui::Ui, label: &str) -> bool {
+        ui.add_enabled(!self.busy, egui::Button::new(RichText::new(format!("{}  {}", egui_phosphor::regular::PLAY, label)).strong())).clicked()
+    }
+}
+
+impl eframe::App for App {
+    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        self.poll();
+        if self.busy {
+            ctx.request_repaint_after(Duration::from_millis(150));
+        }
+
+        // Drag and drop: a folder/file lands in whichever tool is open.
+        if let Some(p) = ctx.input(|i| i.raw.dropped_files.first().and_then(|f| f.path.clone())) {
+            if self.page.uses_path() {
+                self.disk_path = p.display().to_string();
+            } else {
+                self.hash_path = p.display().to_string();
+                self.go(Page::UtilHash);
+                self.start_hash(ctx);
+            }
+        }
+
+        self.sidebar(ctx);
+        self.status_bar(ctx);
+
+        egui::CentralPanel::default()
+            .frame(egui::Frame::none().fill(theme::BG).inner_margin(egui::Margin::same(20.0)))
+            .show(ctx, |ui| {
+                egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+                    let crumb = self.page.category().map(|c| c.name()).unwrap_or("Kitbag");
+                    theme::page_header(ui, crumb, self.page.icon(), self.page.title(), self.page.blurb());
+                    if self.page.uses_path() {
+                        self.path_bar(ui);
+                    }
+                    match self.page {
+                        Page::Home => self.ui_home(ui, ctx),
+                        Page::SysOverview => self.ui_sys_overview(ui),
+                        Page::SysProcs => self.ui_sys_procs(ui, ctx),
+                        Page::NetDoctor => self.ui_net_doctor(ui, ctx),
+                        Page::NetDns => self.ui_net_dns(ui, ctx),
+                        Page::NetPorts => self.ui_net_ports(ui, ctx),
+                        Page::NetShares => self.ui_net_shares(ui, ctx),
+                        Page::DiskVolumes => self.ui_disk_volumes(ui, ctx),
+                        Page::DiskSpace => self.ui_disk_space(ui, ctx),
+                        Page::DiskLarge => self.ui_disk_large(ui, ctx),
+                        Page::DiskDupes => self.ui_disk_dupes(ui, ctx),
+                        Page::DiskCleanup => self.ui_disk_cleanup(ui, ctx),
+                        Page::DiskEmpty => self.ui_disk_empty(ui, ctx),
+                        Page::DiskSpeed => self.ui_disk_speed(ui, ctx),
+                        Page::DiskScan => self.ui_disk_scan(ui, ctx),
+                        Page::DiskLongPaths => self.ui_disk_longpaths(ui, ctx),
+                        Page::DiskPerms => self.ui_disk_perms(ui, ctx),
+                        Page::UtilHash => self.ui_util_hash(ui, ctx),
+                        Page::UtilSubnet => self.ui_util_subnet(ui),
+                        Page::UtilPass => self.ui_util_pass(ui),
+                        Page::Report => self.ui_util_report(ui, ctx),
+                    }
+                });
+            });
+
+        self.cleanup_confirm_window(ctx);
+    }
+}
+
+impl App {
+    /// Grouped navigation: categories are collapsed, only the active one is open.
+    fn sidebar(&mut self, ctx: &egui::Context) {
+        let mut goto: Option<Page> = None;
+        egui::SidePanel::left("nav")
+            .resizable(false)
+            .exact_width(230.0)
+            .frame(egui::Frame::none().fill(theme::SIDEBAR).inner_margin(egui::Margin::same(12.0)))
+            .show(ctx, |ui| {
+                ui.label(RichText::new("Kitbag").size(20.0).strong().color(theme::ACCENT));
+                ui.label(theme::muted("IT troubleshooting toolkit"));
+                ui.add_space(8.0);
+                ui.add(
+                    egui::TextEdit::singleline(&mut self.nav_filter)
+                        .hint_text("Search tools...")
+                        .desired_width(f32::INFINITY),
+                );
+                ui.add_space(8.0);
+
+                // Left-aligned nav row with a subtle highlight (painted by hand so text aligns left).
+                let nav_button = |ui: &mut egui::Ui, selected: bool, icon: &str, label: &str| -> bool {
+                    let (rect, resp) =
+                        ui.allocate_exact_size(egui::vec2(ui.available_width(), 27.0), egui::Sense::click());
+                    if ui.is_rect_visible(rect) {
+                        let bg = if selected {
+                            egui::Color32::from_rgb(0x3b, 0x55, 0x63)
+                        } else if resp.hovered() {
+                            theme::PANEL_HI
+                        } else {
+                            egui::Color32::TRANSPARENT
+                        };
+                        ui.painter().rect_filled(rect, 5.0, bg);
+                        let color = if selected { theme::TEXT } else { egui::Color32::from_rgb(0xb4, 0xba, 0xc1) };
+                        ui.painter().text(
+                            rect.left_center() + egui::vec2(10.0, 0.0),
+                            egui::Align2::LEFT_CENTER,
+                            icon,
+                            egui::FontId::proportional(16.0),
+                            if selected { theme::ACCENT } else { theme::MUTED },
+                        );
+                        ui.painter().text(
+                            rect.left_center() + egui::vec2(34.0, 0.0),
+                            egui::Align2::LEFT_CENTER,
+                            label,
+                            egui::FontId::proportional(14.0),
+                            color,
+                        );
+                    }
+                    resp.clicked()
+                };
+
+                let filter = self.nav_filter.trim().to_lowercase();
+                if !filter.is_empty() {
+                    // Search mode: a flat list of matching tools.
+                    let mut any = false;
+                    for cat in Category::ALL {
+                        for page in cat.pages() {
+                            let hay = format!("{} {} {}", page.title(), page.blurb(), cat.name()).to_lowercase();
+                            if hay.contains(&filter) {
+                                any = true;
+                                if nav_button(ui, self.page == *page, page.icon(), page.title()) {
+                                    goto = Some(*page);
+                                }
+                            }
+                        }
+                    }
+                    if !any {
+                        ui.label(theme::muted("No tools match."));
+                    }
+                    return;
+                }
+
+                if nav_button(ui, self.page == Page::Home, Page::Home.icon(), "Home") {
+                    goto = Some(Page::Home);
+                }
+                ui.add_space(6.0);
+                for cat in Category::ALL {
+                    let open = self.open_cat == Some(cat);
+                    let title = RichText::new(format!("{}  {}", cat.icon(), cat.name().to_uppercase())).small().strong().color(theme::MUTED);
+                    let resp = egui::CollapsingHeader::new(title)
+                        .id_salt(cat.name())
+                        .open(Some(open))
+                        .show(ui, |ui| {
+                            for page in cat.pages() {
+                                if nav_button(ui, self.page == *page, page.icon(), page.title()) {
+                                    goto = Some(*page);
+                                }
+                            }
+                        });
+                    if resp.header_response.clicked() {
+                        self.open_cat = if open { None } else { Some(cat) };
+                    }
+                }
+            });
+        if let Some(p) = goto {
+            self.go(p);
+            self.nav_filter.clear();
+        }
+    }
+
+    fn status_bar(&mut self, ctx: &egui::Context) {
+        egui::TopBottomPanel::bottom("status")
+            .frame(
+                egui::Frame::none()
+                    .fill(theme::SIDEBAR)
+                    .inner_margin(egui::Margin::symmetric(14.0, 7.0)),
+            )
+            .show(ctx, |ui| {
+                ui.horizontal(|ui| {
+                    if self.busy {
+                        ui.spinner();
+                        ui.label(&self.job_name);
+                        let p = &self.progress;
+                        if p.items() > 0 || p.bytes() > 0 {
+                            ui.label(theme::muted(format!(
+                                "{} items, {}",
+                                p.items(),
+                                system::human_bytes(p.bytes())
+                            )));
+                        }
+                        if ui.button(format!("{}  Cancel", egui_phosphor::regular::X)).clicked() {
+                            self.progress.cancel();
+                        }
+                    } else if !self.status.is_empty() {
+                        ui.label(theme::warn_text(&self.status));
+                    } else {
+                        ui.label(theme::muted("Ready"));
+                    }
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.label(theme::muted(format!("v{}", env!("CARGO_PKG_VERSION"))));
+                    });
+                });
+            });
+    }
+
+    /// Cleanup deletes files, so it always goes through an explicit confirmation.
+    fn cleanup_confirm_window(&mut self, ctx: &egui::Context) {
+        if !self.cleanup_confirm {
+            return;
+        }
+        let chosen: Vec<usize> = (0..self.cleanup_targets.len()).filter(|i| self.cleanup_sel[*i]).collect();
+        let mut close = false;
+        let mut run = false;
+        egui::Window::new("Confirm cleanup")
+            .collapsible(false)
+            .resizable(false)
+            .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
+            .show(ctx, |ui| {
+                ui.label("These files will be deleted permanently (not sent to the Recycle Bin):");
+                ui.add_space(4.0);
+                for i in &chosen {
+                    let t = &self.cleanup_targets[*i];
+                    let size = self.cleanup_stats[*i]
+                        .map(|s| format!("{} in {} files", system::human_bytes(s.bytes), s.files))
+                        .unwrap_or_else(|| "size not measured".into());
+                    ui.label(format!("  - {}  ({size})", t.name));
+                }
+                ui.add_space(4.0);
+                ui.label(theme::muted("Files in use or without permission are skipped."));
+                ui.add_space(8.0);
+                ui.horizontal(|ui| {
+                    if ui.button(RichText::new("Delete files").color(theme::BAD).strong()).clicked() {
+                        run = true;
+                    }
+                    if ui.button(format!("{}  Cancel", egui_phosphor::regular::X)).clicked() {
+                        close = true;
+                    }
+                });
+            });
+        if run {
+            let targets: Vec<CleanupTarget> = chosen.iter().map(|i| self.cleanup_targets[*i].clone()).collect();
+            self.cleanup_confirm = false;
+            self.spawn(ctx, "Cleaning up", move |p| {
+                let mut total = CleanupStats::default();
+                for t in &targets {
+                    let s = disk::clean_target(t, p);
+                    total.files += s.files;
+                    total.bytes += s.bytes;
+                    total.errors += s.errors;
+                }
+                Msg::CleanupDone(total)
+            });
+        }
+        if close {
+            self.cleanup_confirm = false;
+        }
+    }
+}
+
+fn main() -> eframe::Result<()> {
+    let options = eframe::NativeOptions {
+        viewport: egui::ViewportBuilder::default()
+            .with_title("Kitbag")
+            .with_inner_size([1100.0, 720.0])
+            .with_min_inner_size([820.0, 520.0])
+            .with_drag_and_drop(true),
+        ..Default::default()
+    };
+    eframe::run_native(
+        "Kitbag",
+        options,
+        Box::new(|cc| {
+            theme::apply(&cc.egui_ctx);
+            let mut app = App::new();
+            app.apply_launch_options(&cc.egui_ctx);
+            Ok(Box::new(app))
+        }),
+    )
+}

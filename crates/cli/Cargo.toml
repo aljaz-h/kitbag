@@ -1,0 +1,14 @@
+[package]
+name = "kitbag-cli"
+version.workspace = true
+edition.workspace = true
+
+[[bin]]
+name = "kb"
+path = "src/main.rs"
+
+[dependencies]
+kitbag-core = { path = "../core" }
+clap = { version = "4", features = ["derive"] }
+serde.workspace = true
+serde_json.workspace = true

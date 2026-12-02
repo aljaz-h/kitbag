@@ -1,0 +1,563 @@
+use clap::{Parser, Subcommand};
+use kitbag_core::disk::{self, FileFilter, Level, Progress};
+use kitbag_core::system::human_bytes;
+use kitbag_core::{files, net, password, platform, report, subnet, system};
+use std::io::Write;
+use std::path::PathBuf;
+use std::process::ExitCode;
+use std::time::Duration;
+
+#[derive(Parser)]
+#[command(name = "kb", version, about = "Portable IT toolkit (terminal edition)")]
+struct Cli {
+    /// Output JSON instead of text (where supported)
+    #[arg(long, global = true)]
+    json: bool,
+    #[command(subcommand)]
+    cmd: Cmd,
+}
+
+#[derive(Subcommand)]
+enum Cmd {
+    /// System information and processes
+    Sys {
+        #[command(subcommand)]
+        cmd: SysCmd,
+    },
+    /// Network diagnostics
+    Net {
+        #[command(subcommand)]
+        cmd: NetCmd,
+    },
+    /// Disk and storage tools
+    Disk {
+        #[command(subcommand)]
+        cmd: DiskCmd,
+    },
+    /// Small utilities (hash, subnet calculator, passwords)
+    Util {
+        #[command(subcommand)]
+        cmd: UtilCmd,
+    },
+    /// Full report (system + volumes + network) as text or JSON
+    Report {
+        /// Write to this file instead of stdout
+        #[arg(short, long)]
+        out: Option<PathBuf>,
+    },
+}
+
+#[derive(Subcommand)]
+enum SysCmd {
+    /// OS, CPU, RAM, disks
+    Info,
+    /// Top processes by memory
+    Procs {
+        #[arg(short, long, default_value_t = 10)]
+        limit: usize,
+    },
+    /// Processes using the disk right now (samples for a few seconds)
+    Io {
+        #[arg(short, long, default_value_t = 3)]
+        seconds: u64,
+        #[arg(short, long, default_value_t = 10)]
+        limit: usize,
+    },
+}
+
+#[derive(Subcommand)]
+enum NetCmd {
+    /// Check connectivity layer by layer and explain what's broken
+    Doctor,
+    /// Resolve a hostname via the OS resolver
+    Dns { host: String },
+    /// Test TCP ports, e.g. `kb net port example.com 80,443,8000-8010`
+    Port {
+        host: String,
+        ports: String,
+        #[arg(short, long, default_value_t = 1500)]
+        timeout_ms: u64,
+        /// Show closed ports too
+        #[arg(short, long)]
+        all: bool,
+    },
+    /// Mapped network drives (Windows)
+    Shares,
+}
+
+#[derive(Subcommand)]
+enum DiskCmd {
+    /// All volumes with free space and low-space warnings
+    Volumes,
+    /// Physical drive health (Windows)
+    Health,
+    /// Folder sizes: what is using the space
+    Tree {
+        path: PathBuf,
+        #[arg(short, long, default_value_t = 2)]
+        depth: usize,
+        /// Children shown per folder
+        #[arg(short, long, default_value_t = 12)]
+        top: usize,
+    },
+    /// Biggest files
+    Large {
+        path: PathBuf,
+        #[arg(long, default_value_t = 100)]
+        min_mb: u64,
+        #[arg(short, long, default_value_t = 25)]
+        top: usize,
+        /// Only this extension, e.g. iso
+        #[arg(long)]
+        ext: Option<String>,
+    },
+    /// Biggest files not modified for N days
+    Old {
+        path: PathBuf,
+        #[arg(long, default_value_t = 365)]
+        days: u64,
+        #[arg(long, default_value_t = 1)]
+        min_mb: u64,
+        #[arg(short, long, default_value_t = 25)]
+        top: usize,
+    },
+    /// Empty folders
+    Empty { path: PathBuf },
+    /// Duplicate files
+    Dupes {
+        path: PathBuf,
+        #[arg(long, default_value_t = 1)]
+        min_mb: u64,
+    },
+    /// Temp files and caches that can be cleared (dry run unless --apply)
+    Cleanup {
+        /// Target ids to clean (see the list), or `all`
+        ids: Vec<String>,
+        /// Actually delete (otherwise only shows sizes)
+        #[arg(long)]
+        apply: bool,
+        /// Skip the confirmation prompt
+        #[arg(long)]
+        yes: bool,
+    },
+    /// Disk speed test (writes a temp file in the folder, then removes it)
+    Speed {
+        dir: PathBuf,
+        #[arg(long, default_value_t = 256)]
+        mb: u64,
+    },
+    /// Read every file and report unreadable or slow ones (read-only)
+    Scan {
+        path: PathBuf,
+        #[arg(long, default_value_t = 500)]
+        slow_ms: u64,
+    },
+    /// Paths longer than the Windows limit
+    Longpaths {
+        path: PathBuf,
+        #[arg(long, default_value_t = 260)]
+        limit: usize,
+    },
+    /// Who has access to a path
+    Perms { path: PathBuf },
+}
+
+#[derive(Subcommand)]
+enum UtilCmd {
+    /// SHA-256 / MD5 of a file
+    Hash { file: PathBuf },
+    /// IPv4 subnet calculator, e.g. `kb util subnet 192.168.1.10/24`
+    Subnet { cidr: String },
+    /// Generate a password
+    Pass {
+        #[arg(short, long, default_value_t = 16)]
+        length: usize,
+        #[arg(long)]
+        no_symbols: bool,
+    },
+}
+
+fn main() -> ExitCode {
+    let cli = Cli::parse();
+    match run(cli) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("error: {e}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn json<T: serde::Serialize>(v: &T) -> Result<(), String> {
+    println!("{}", serde_json::to_string_pretty(v).map_err(|e| e.to_string())?);
+    Ok(())
+}
+
+fn run(cli: Cli) -> Result<(), String> {
+    let j = cli.json;
+    match cli.cmd {
+        Cmd::Sys { cmd } => sys(cmd, j),
+        Cmd::Net { cmd } => network(cmd, j),
+        Cmd::Disk { cmd } => disk_cmd(cmd, j),
+        Cmd::Util { cmd } => util(cmd, j),
+        Cmd::Report { out } => {
+            let r = report::build();
+            let text = if j { r.to_json() } else { r.to_text() };
+            match out {
+                Some(p) => {
+                    std::fs::write(&p, text).map_err(|e| format!("{}: {e}", p.display()))?;
+                    println!("Report written to {}", p.display());
+                }
+                None => println!("{text}"),
+            }
+            Ok(())
+        }
+    }
+}
+
+fn sys(cmd: SysCmd, j: bool) -> Result<(), String> {
+    match cmd {
+        SysCmd::Info => {
+            let s = system::summary();
+            if j {
+                json(&s)
+            } else {
+                print!("{}", s.to_text());
+                Ok(())
+            }
+        }
+        SysCmd::Procs { limit } => {
+            let p = system::top_processes(limit);
+            if j {
+                return json(&p);
+            }
+            for x in p {
+                println!("{:>7}  {:>10}  {}", x.pid, human_bytes(x.memory_bytes), x.name);
+            }
+            Ok(())
+        }
+        SysCmd::Io { seconds, limit } => {
+            let p = system::top_io_processes(Duration::from_secs(seconds.clamp(1, 30)), limit);
+            if j {
+                return json(&p);
+            }
+            if p.is_empty() {
+                println!("No disk activity detected.");
+            }
+            println!("{:>7}  {:>10}  {:>10}  NAME", "PID", "READ", "WRITTEN");
+            for x in p {
+                println!(
+                    "{:>7}  {:>10}  {:>10}  {}",
+                    x.pid,
+                    human_bytes(x.read_bytes),
+                    human_bytes(x.written_bytes),
+                    x.name
+                );
+            }
+            Ok(())
+        }
+    }
+}
+
+fn network(cmd: NetCmd, j: bool) -> Result<(), String> {
+    match cmd {
+        NetCmd::Doctor => {
+            let checks = net::network_doctor();
+            let diag = net::diagnose(&checks);
+            if j {
+                return json(&serde_json::json!({ "checks": checks, "diagnosis": diag }));
+            }
+            for c in &checks {
+                println!("[{}] {:<36} {}", if c.ok { "OK  " } else { "FAIL" }, c.name, c.detail);
+            }
+            println!("\n{diag}");
+            Ok(())
+        }
+        NetCmd::Dns { host } => {
+            let r = net::dns_lookup(&host);
+            if j {
+                return json(&r);
+            }
+            match r.error {
+                Some(e) => Err(format!("{host}: {e}")),
+                None => {
+                    for a in &r.addresses {
+                        println!("{a}");
+                    }
+                    println!("({} ms)", r.elapsed_ms);
+                    Ok(())
+                }
+            }
+        }
+        NetCmd::Port { host, ports, timeout_ms, all } => {
+            let list = net::parse_ports(&ports)?;
+            let res = net::scan_ports(&host, &list, Duration::from_millis(timeout_ms), 64);
+            if j {
+                return json(&res);
+            }
+            for r in res.iter().filter(|r| all || r.open) {
+                match (r.open, r.latency_ms) {
+                    (true, Some(ms)) => println!("{:>5}  open    {ms} ms", r.port),
+                    _ => println!("{:>5}  closed  {}", r.port, r.error.as_deref().unwrap_or("")),
+                }
+            }
+            let open = res.iter().filter(|r| r.open).count();
+            println!("{open} open / {} scanned", res.len());
+            Ok(())
+        }
+        NetCmd::Shares => {
+            println!("{}", platform::mapped_drives()?);
+            Ok(())
+        }
+    }
+}
+
+fn disk_cmd(cmd: DiskCmd, j: bool) -> Result<(), String> {
+    let p = Progress::new();
+    match cmd {
+        DiskCmd::Volumes => {
+            let v = disk::volumes();
+            if j {
+                return json(&v);
+            }
+            for x in &v {
+                let flag = match x.level {
+                    Level::Ok => "",
+                    Level::Warn => "  LOW SPACE",
+                    Level::Critical => "  CRITICAL",
+                };
+                println!(
+                    "{:<14} {:<8} {:<8} {:>10} free of {:>10} ({:>3.0}%){}",
+                    x.mount,
+                    x.fs,
+                    x.kind,
+                    human_bytes(x.free_bytes),
+                    human_bytes(x.total_bytes),
+                    x.percent_free,
+                    flag
+                );
+            }
+            Ok(())
+        }
+        DiskCmd::Health => {
+            let d = platform::physical_disks()?;
+            if j {
+                return json(&d);
+            }
+            for x in &d {
+                println!(
+                    "{} [{} {}] {}  health: {} ({})",
+                    x.name, x.media, x.bus, human_bytes(x.size_bytes), x.health, x.status
+                );
+                let opt = |v: Option<i64>, unit: &str| v.map(|n| format!("{n}{unit}")).unwrap_or_else(|| "n/a".into());
+                println!(
+                    "    temp {}  wear {}  power-on {}  read errors {}  write errors {}",
+                    opt(x.temp_c, " C"),
+                    opt(x.wear_pct, "%"),
+                    opt(x.power_on_hours, " h"),
+                    opt(x.read_errors, ""),
+                    opt(x.write_errors, "")
+                );
+                for w in &x.warnings {
+                    println!("    WARNING: {w}");
+                }
+            }
+            Ok(())
+        }
+        DiskCmd::Tree { path, depth, top } => {
+            let t = disk::scan_tree(&path, depth, &p);
+            if j {
+                return json(&t);
+            }
+            fn show(n: &disk::DirNode, total: u64, indent: usize, top: usize) {
+                let pct = if total > 0 { n.size as f64 / total as f64 * 100.0 } else { 0.0 };
+                println!("{}{:>10} {:>5.1}%  {}", "  ".repeat(indent), human_bytes(n.size), pct, n.name);
+                for c in n.children.iter().take(top) {
+                    show(c, total, indent + 1, top);
+                }
+            }
+            show(&t, t.size, 0, top);
+            println!("\n{} files, {} counted", t.files, human_bytes(t.size));
+            if p.skipped() > 0 {
+                println!("{} folder(s) could not be read (no access) and are not counted.", p.skipped());
+            }
+            Ok(())
+        }
+        DiskCmd::Large { path, min_mb, top, ext } => {
+            let f = FileFilter { min_size: min_mb * 1_048_576, older_than_days: None, extension: ext };
+            print_found(disk::find_files(&path, &f, top, &p), j)
+        }
+        DiskCmd::Old { path, days, min_mb, top } => {
+            let f = FileFilter { min_size: min_mb * 1_048_576, older_than_days: Some(days), extension: None };
+            print_found(disk::find_files(&path, &f, top, &p), j)
+        }
+        DiskCmd::Empty { path } => {
+            let e = disk::find_empty_dirs(&path, &p);
+            if j {
+                return json(&e);
+            }
+            for d in &e {
+                println!("{d}");
+            }
+            println!("{} empty folder(s)", e.len());
+            Ok(())
+        }
+        DiskCmd::Dupes { path, min_mb } => {
+            let g = disk::find_duplicates(&path, min_mb * 1_048_576, &p);
+            if j {
+                return json(&g);
+            }
+            for x in &g {
+                println!("{} x {} (wasted {})", x.paths.len(), human_bytes(x.size), human_bytes(x.wasted));
+                for f in &x.paths {
+                    println!("    {f}");
+                }
+            }
+            let wasted: u64 = g.iter().map(|x| x.wasted).sum();
+            println!("{} group(s), {} reclaimable", g.len(), human_bytes(wasted));
+            Ok(())
+        }
+        DiskCmd::Cleanup { ids, apply, yes } => cleanup(ids, apply, yes, &p, j),
+        DiskCmd::Speed { dir, mb } => {
+            let r = disk::speed_test(&dir, mb, &p)?;
+            if j {
+                return json(&r);
+            }
+            println!("Sequential write: {:>8.1} MB/s", r.write_mb_s);
+            println!("Sequential read:  {:>8.1} MB/s", r.read_mb_s);
+            println!("Random 4K reads:  {:>8.0} IOPS", r.rand_read_4k_iops);
+            println!("({})", r.note);
+            Ok(())
+        }
+        DiskCmd::Scan { path, slow_ms } => {
+            let r = disk::read_scan(&path, slow_ms, &p);
+            if j {
+                return json(&r);
+            }
+            println!("Read {} file(s), {}", r.files, human_bytes(r.bytes));
+            for e in &r.errors {
+                println!("ERROR  {} @{}: {}", e.path, e.offset, e.detail);
+            }
+            for s in &r.slow {
+                println!("SLOW   {} @{}: {}", s.path, s.offset, s.detail);
+            }
+            if r.errors.is_empty() && r.slow.is_empty() {
+                println!("No read problems found.");
+            }
+            Ok(())
+        }
+        DiskCmd::Longpaths { path, limit } => {
+            let v = disk::find_long_paths(&path, limit, &p);
+            if j {
+                return json(&v);
+            }
+            for (n, s) in v.iter().take(500) {
+                println!("{n:>4}  {s}");
+            }
+            println!("{} path(s) over {limit} characters", v.len());
+            Ok(())
+        }
+        DiskCmd::Perms { path } => {
+            println!("{}", platform::permissions(&path)?);
+            Ok(())
+        }
+    }
+}
+
+fn print_found(v: Vec<disk::FoundFile>, j: bool) -> Result<(), String> {
+    if j {
+        return json(&v);
+    }
+    for f in &v {
+        let age = f.age_days.map(|d| format!("{d}d")).unwrap_or_else(|| "?".into());
+        println!("{:>10}  {:>6}  {}", human_bytes(f.size), age, f.path);
+    }
+    println!("{} file(s)", v.len());
+    Ok(())
+}
+
+fn cleanup(ids: Vec<String>, apply: bool, yes: bool, p: &Progress, j: bool) -> Result<(), String> {
+    let targets = disk::cleanup_targets();
+    let selected: Vec<_> = if ids.is_empty() {
+        targets.iter().collect()
+    } else if ids.iter().any(|i| i == "all") {
+        targets.iter().collect()
+    } else {
+        let mut v = Vec::new();
+        for id in &ids {
+            match targets.iter().find(|t| t.id == id) {
+                Some(t) => v.push(t),
+                None => return Err(format!("unknown target '{id}' (run without ids to list them)")),
+            }
+        }
+        v
+    };
+    let sizes: Vec<_> = selected.iter().map(|t| disk::measure_target(t, p)).collect();
+    if j && !apply {
+        let out: Vec<_> = selected
+            .iter()
+            .zip(&sizes)
+            .map(|(t, s)| serde_json::json!({"id": t.id, "name": t.name, "files": s.files, "bytes": s.bytes}))
+            .collect();
+        return json(&out);
+    }
+    for (t, s) in selected.iter().zip(&sizes) {
+        println!("{:<14} {:<34} {:>7} files {:>10}", t.id, t.name, s.files, human_bytes(s.bytes));
+    }
+    let total: u64 = sizes.iter().map(|s| s.bytes).sum();
+    println!("Total: {}", human_bytes(total));
+    if !apply {
+        println!("\nDry run only. Add --apply (and the target ids) to delete.");
+        return Ok(());
+    }
+    if ids.is_empty() {
+        return Err("name the targets to clean (or `all`), e.g. `kb disk cleanup user-temp --apply`".into());
+    }
+    if !yes {
+        print!("\nDelete these files permanently? Type YES to continue: ");
+        std::io::stdout().flush().ok();
+        let mut line = String::new();
+        std::io::stdin().read_line(&mut line).map_err(|e| e.to_string())?;
+        if line.trim() != "YES" {
+            return Err("cancelled".into());
+        }
+    }
+    let mut freed = 0u64;
+    let mut files = 0u64;
+    let mut errors = 0u64;
+    for t in selected {
+        let s = disk::clean_target(t, p);
+        freed += s.bytes;
+        files += s.files;
+        errors += s.errors;
+    }
+    println!("Removed {files} file(s), freed {} ({errors} skipped: in use or no permission)", human_bytes(freed));
+    Ok(())
+}
+
+fn util(cmd: UtilCmd, j: bool) -> Result<(), String> {
+    match cmd {
+        UtilCmd::Hash { file } => {
+            let h = files::hash_file(&file)?;
+            if j {
+                json(&h)
+            } else {
+                println!("SHA-256: {}\nMD5:     {}\nSize:    {} bytes", h.sha256, h.md5, h.size);
+                Ok(())
+            }
+        }
+        UtilCmd::Subnet { cidr } => {
+            let s = subnet::calculate(&cidr)?;
+            if j {
+                json(&s)
+            } else {
+                println!("{}", s.to_text());
+                Ok(())
+            }
+        }
+        UtilCmd::Pass { length, no_symbols } => {
+            println!("{}", password::generate(length, !no_symbols)?);
+            Ok(())
+        }
+    }
+}

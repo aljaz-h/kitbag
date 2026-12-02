@@ -1,0 +1,431 @@
+use crate::{theme, App, Msg};
+use eframe::egui::{self, RichText};
+use eframe::egui::collapsing_header::CollapsingState;
+use kitbag_core::disk::{self, DirNode, FileFilter};
+use kitbag_core::platform;
+use kitbag_core::system::human_bytes;
+use std::path::Path;
+
+fn mono(t: impl Into<String>) -> RichText {
+    RichText::new(t.into()).monospace()
+}
+
+fn open_button(ui: &mut egui::Ui, path: &str) {
+    if ui.small_button(format!("{}  Open", egui_phosphor::regular::FOLDER_OPEN)).clicked() {
+        platform::open_in_explorer(Path::new(path));
+    }
+}
+
+fn empty_note(ui: &mut egui::Ui, text: &str) {
+    theme::card(ui, |ui| {
+        ui.label(theme::muted(text));
+    });
+}
+
+impl App {
+    // ------------------------------------------------------------ volumes & health
+    pub(crate) fn ui_disk_volumes(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+        if ui.button(format!("{}  Refresh", egui_phosphor::regular::ARROWS_CLOCKWISE)).clicked() {
+            self.volumes = disk::volumes();
+        }
+        for v in self.volumes.clone() {
+            theme::card(ui, |ui| {
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new(&v.mount).strong());
+                    ui.label(theme::muted(format!("{}  {}{}", v.fs, v.kind, if v.removable { "  removable" } else { "" })));
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.label(format!("{} free of {}", human_bytes(v.free_bytes), human_bytes(v.total_bytes)));
+                    });
+                });
+                ui.add(egui::ProgressBar::new(1.0 - v.percent_free / 100.0).fill(theme::level_color(v.level)));
+                match v.level {
+                    disk::Level::Ok => {}
+                    disk::Level::Warn => {
+                        ui.label(theme::warn_text(format!("Low space: {:.0}% free. Try the Space analyzer or Cleanup assistant.", v.percent_free)));
+                    }
+                    disk::Level::Critical => {
+                        ui.label(theme::bad_text(format!("Critically low: {:.0}% free. Windows may become unstable.", v.percent_free)));
+                    }
+                }
+            });
+        }
+
+        theme::section(ui, "Physical drive health");
+        if self.run_button(ui, "Check drive health") {
+            self.start_health(ctx);
+        }
+        match &self.health {
+            Some(Ok(list)) if list.is_empty() => empty_note(ui, "No physical drives reported."),
+            Some(Ok(list)) => {
+                for d in list {
+                    theme::card(ui, |ui| {
+                        ui.horizontal(|ui| {
+                            ui.label(RichText::new(&d.name).strong());
+                            ui.label(theme::muted(format!("{} {}  {}", d.media, d.bus, human_bytes(d.size_bytes))));
+                            let healthy = d.health.eq_ignore_ascii_case("healthy");
+                            let t = format!("{} ({})", d.health, d.status);
+                            ui.label(if healthy { theme::ok_text(t) } else { theme::bad_text(t) });
+                        });
+                        let o = |v: Option<i64>, unit: &str| v.map(|n| format!("{n}{unit}")).unwrap_or_else(|| "n/a".into());
+                        ui.label(theme::muted(format!(
+                            "Temp {}   Wear {}   Power-on {}   Read errors {}   Write errors {}",
+                            o(d.temp_c, " C"),
+                            o(d.wear_pct, "%"),
+                            o(d.power_on_hours, " h"),
+                            o(d.read_errors, ""),
+                            o(d.write_errors, "")
+                        )));
+                        for w in &d.warnings {
+                            ui.label(theme::warn_text(format!("! {w}")));
+                        }
+                    });
+                }
+                ui.label(theme::muted("Some values show n/a without administrator rights or on certain USB enclosures."));
+            }
+            Some(Err(e)) => empty_note(ui, e),
+            None => {}
+        }
+    }
+
+    // ------------------------------------------------------------ space analyzer
+    pub(crate) fn ui_disk_space(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+        theme::card(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.label(theme::muted("Levels shown"));
+                ui.add(egui::DragValue::new(&mut self.tree_depth).range(1..=6));
+                if self.run_button(ui, "Scan") {
+                    self.start_tree(ctx);
+                }
+            });
+            ui.label(theme::muted("Deeper levels are hidden but still counted. Folders Windows won't let you open are skipped. Large drives can take a minute."));
+        });
+        if let Some(t) = &self.tree {
+            theme::card(ui, |ui| {
+                ui.label(theme::muted(format!("{} files, {} counted", t.files, human_bytes(t.size))));
+                if self.tree_skipped > 0 {
+                    ui.label(theme::warn_text(format!(
+                        "{} folders could not be read (no access) and are not counted. Run as administrator to include them.",
+                        self.tree_skipped
+                    )));
+                }
+                ui.add_space(4.0);
+                tree_ui(ui, t, t.size, true);
+            });
+        }
+    }
+
+    // ------------------------------------------------------------ large & old files
+    pub(crate) fn ui_disk_large(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+        theme::card(ui, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                ui.label(theme::muted("Bigger than"));
+                ui.add(egui::DragValue::new(&mut self.large_min_mb).range(0..=100_000).suffix(" MB"));
+                ui.label(theme::muted("Not modified for"));
+                ui.add(egui::DragValue::new(&mut self.large_days).range(0..=10_000).suffix(" days"));
+                ui.label(theme::muted("Extension"));
+                ui.add(egui::TextEdit::singleline(&mut self.large_ext).desired_width(60.0).hint_text("iso"));
+                ui.label(theme::muted("Show"));
+                ui.add(egui::DragValue::new(&mut self.large_top).range(5..=500));
+            });
+            ui.horizontal(|ui| {
+                if self.run_button(ui, "Search") {
+                    let filter = FileFilter {
+                        min_size: self.large_min_mb * 1_048_576,
+                        older_than_days: (self.large_days > 0).then_some(self.large_days),
+                        extension: (!self.large_ext.trim().is_empty()).then(|| self.large_ext.clone()),
+                    };
+                    let (path, top) = (self.target_path(), self.large_top);
+                    self.spawn(ctx, "Searching files", move |p| Msg::Large(disk::find_files(&path, &filter, top, p)));
+                }
+                if ui.button("Preset: biggest files").clicked() {
+                    self.large_min_mb = 100;
+                    self.large_days = 0;
+                    self.large_ext.clear();
+                }
+                if ui.button("Preset: old & big").clicked() {
+                    self.large_min_mb = 10;
+                    self.large_days = 365;
+                    self.large_ext.clear();
+                }
+            });
+        });
+        match &self.large {
+            Some(v) if v.is_empty() => empty_note(ui, "No files matched. Lower the size or age filters."),
+            Some(v) => {
+                theme::card(ui, |ui| {
+                    egui::Grid::new("large").striped(true).num_columns(4).spacing([18.0, 5.0]).show(ui, |ui| {
+                        for f in v {
+                            ui.label(mono(human_bytes(f.size)));
+                            ui.label(theme::muted(f.age_days.map(|d| format!("{d} d old")).unwrap_or_else(|| "?".into())));
+                            ui.label(&f.path);
+                            open_button(ui, &f.path);
+                            ui.end_row();
+                        }
+                    });
+                });
+            }
+            None => {}
+        }
+    }
+
+    // ------------------------------------------------------------ duplicates
+    pub(crate) fn ui_disk_dupes(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+        theme::card(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.label(theme::muted("Ignore files smaller than"));
+                ui.add(egui::DragValue::new(&mut self.dup_min_mb).range(0..=10_000).suffix(" MB"));
+                if self.run_button(ui, "Find duplicates") {
+                    let (path, min) = (self.target_path(), self.dup_min_mb * 1_048_576);
+                    self.spawn(ctx, "Looking for duplicates", move |p| Msg::Dupes(disk::find_duplicates(&path, min, p)));
+                }
+            });
+            ui.label(theme::muted("Compares size, then the start of each file, then the whole file. Nothing is deleted."));
+        });
+        match &self.dupes {
+            Some(g) if g.is_empty() => empty_note(ui, "No duplicates found."),
+            Some(g) => {
+                let wasted: u64 = g.iter().map(|x| x.wasted).sum();
+                ui.label(RichText::new(format!("{} groups - {} could be reclaimed", g.len(), human_bytes(wasted))).strong());
+                for (i, grp) in g.iter().take(300).enumerate() {
+                    theme::card(ui, |ui| {
+                        egui::CollapsingHeader::new(format!(
+                            "{} copies x {}   ({} wasted)",
+                            grp.paths.len(),
+                            human_bytes(grp.size),
+                            human_bytes(grp.wasted)
+                        ))
+                        .id_salt(("dup", i))
+                        .show(ui, |ui| {
+                            for p in &grp.paths {
+                                ui.horizontal(|ui| {
+                                    open_button(ui, p);
+                                    ui.label(p);
+                                });
+                            }
+                        });
+                    });
+                }
+                if g.len() > 300 {
+                    ui.label(theme::muted(format!("Showing the 300 biggest of {} groups.", g.len())));
+                }
+            }
+            None => {}
+        }
+    }
+
+    // ------------------------------------------------------------ cleanup
+    pub(crate) fn ui_disk_cleanup(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+        if self.cleanup_targets.is_empty() {
+            empty_note(ui, "No known cleanup locations were found on this system.");
+            return;
+        }
+        theme::card(ui, |ui| {
+            ui.horizontal(|ui| {
+                if self.run_button(ui, "Measure sizes") {
+                    self.start_measure_cleanup(ctx);
+                }
+                let any = self.cleanup_sel.iter().any(|s| *s);
+                if ui
+                    .add_enabled(!self.busy && any, egui::Button::new(RichText::new("Clean selected...").color(theme::WARN)))
+                    .clicked()
+                {
+                    self.cleanup_confirm = true;
+                }
+            });
+            ui.label(theme::muted("Measuring deletes nothing. Cleaning asks you to confirm first."));
+        });
+        for i in 0..self.cleanup_targets.len() {
+            let t = self.cleanup_targets[i].clone();
+            theme::card(ui, |ui| {
+                ui.horizontal(|ui| {
+                    ui.checkbox(&mut self.cleanup_sel[i], RichText::new(t.name).strong());
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| match self.cleanup_stats[i] {
+                        Some(s) => {
+                            ui.label(mono(format!("{}  ({} files)", human_bytes(s.bytes), s.files)));
+                        }
+                        None => {
+                            ui.label(theme::muted("not measured"));
+                        }
+                    });
+                });
+                ui.label(theme::muted(t.description));
+                for p in &t.paths {
+                    ui.label(theme::muted(p.display().to_string()));
+                }
+            });
+        }
+        if let Some(r) = self.cleanup_result {
+            theme::card(ui, |ui| {
+                ui.label(theme::ok_text(format!(
+                    "Removed {} files and freed {}.",
+                    r.files,
+                    human_bytes(r.bytes)
+                )));
+                if r.errors > 0 {
+                    ui.label(theme::muted(format!("{} files were skipped (in use or no permission).", r.errors)));
+                }
+            });
+        }
+    }
+
+    // ------------------------------------------------------------ empty folders
+    pub(crate) fn ui_disk_empty(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+        if self.run_button(ui, "Find empty folders") {
+            let path = self.target_path();
+            self.spawn(ctx, "Looking for empty folders", move |p| Msg::Empty(disk::find_empty_dirs(&path, p)));
+        }
+        match &self.empty_dirs {
+            Some(v) if v.is_empty() => empty_note(ui, "No empty folders found."),
+            Some(v) => {
+                ui.label(theme::muted(format!("{} empty folders (only the top-most of each branch is listed)", v.len())));
+                theme::card(ui, |ui| {
+                    for d in v.iter().take(1000) {
+                        ui.horizontal(|ui| {
+                            open_button(ui, d);
+                            ui.label(d);
+                        });
+                    }
+                });
+            }
+            None => {}
+        }
+    }
+
+    // ------------------------------------------------------------ speed test
+    pub(crate) fn ui_disk_speed(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+        theme::card(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.label(theme::muted("Test file size"));
+                ui.add(egui::DragValue::new(&mut self.speed_mb).range(16..=4096).suffix(" MB"));
+                if self.run_button(ui, "Run speed test") {
+                    let (dir, mb) = (self.target_path(), self.speed_mb);
+                    self.spawn(ctx, "Testing drive speed", move |p| Msg::Speed(disk::speed_test(&dir, mb, p)));
+                }
+            });
+            ui.label(theme::muted("Writes a temporary file in the target folder, then deletes it. Pick a folder on the drive you want to test."));
+        });
+        match &self.speed {
+            Some(Ok(r)) => {
+                theme::card(ui, |ui| {
+                    egui::Grid::new("speed").num_columns(2).spacing([30.0, 8.0]).show(ui, |ui| {
+                        ui.label(theme::muted("Sequential write"));
+                        ui.label(RichText::new(format!("{:.0} MB/s", r.write_mb_s)).size(20.0).strong());
+                        ui.end_row();
+                        ui.label(theme::muted("Sequential read"));
+                        ui.label(RichText::new(format!("{:.0} MB/s", r.read_mb_s)).size(20.0).strong());
+                        ui.end_row();
+                        ui.label(theme::muted("Random 4K reads"));
+                        ui.label(RichText::new(format!("{:.0} IOPS", r.rand_read_4k_iops)).size(20.0).strong());
+                        ui.end_row();
+                    });
+                    ui.label(theme::muted(&r.note));
+                });
+            }
+            Some(Err(e)) => empty_note(ui, e),
+            None => {}
+        }
+    }
+
+    // ------------------------------------------------------------ read-error scan
+    pub(crate) fn ui_disk_scan(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+        theme::card(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.label(theme::muted("Flag blocks slower than"));
+                ui.add(egui::DragValue::new(&mut self.scan_slow_ms).range(50..=10_000).suffix(" ms"));
+                if self.run_button(ui, "Start scan") {
+                    let (path, ms) = (self.target_path(), self.scan_slow_ms);
+                    self.spawn(ctx, "Reading files", move |p| Msg::Scan(disk::read_scan(&path, ms, p)));
+                }
+            });
+            ui.label(theme::muted("Read-only. Finds files that cannot be read or read very slowly, a common sign of a failing drive. It does not test raw sectors."));
+        });
+        if let Some(r) = &self.scan {
+            theme::card(ui, |ui| {
+                ui.label(format!("Read {} files ({}){}", r.files, human_bytes(r.bytes), if r.cancelled { " - cancelled" } else { "" }));
+                if r.errors.is_empty() && r.slow.is_empty() {
+                    ui.label(theme::ok_text("No read problems found."));
+                }
+                for e in &r.errors {
+                    ui.label(theme::bad_text(format!("ERROR  {}  @{}: {}", e.path, e.offset, e.detail)));
+                }
+                for s in &r.slow {
+                    ui.label(theme::warn_text(format!("SLOW   {}  @{}: {}", s.path, s.offset, s.detail)));
+                }
+            });
+        }
+    }
+
+    // ------------------------------------------------------------ long paths
+    pub(crate) fn ui_disk_longpaths(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+        theme::card(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.label(theme::muted("Longer than"));
+                ui.add(egui::DragValue::new(&mut self.long_limit).range(50..=32_000).suffix(" characters"));
+                if self.run_button(ui, "Find long paths") {
+                    let (path, limit) = (self.target_path(), self.long_limit);
+                    self.spawn(ctx, "Checking path lengths", move |p| Msg::LongPaths(disk::find_long_paths(&path, limit, p)));
+                }
+            });
+        });
+        match &self.long_paths {
+            Some(v) if v.is_empty() => empty_note(ui, "No paths over the limit."),
+            Some(v) => {
+                ui.label(theme::muted(format!("{} paths over the limit", v.len())));
+                theme::card(ui, |ui| {
+                    for (n, p) in v.iter().take(500) {
+                        ui.horizontal(|ui| {
+                            ui.label(mono(format!("{n:>4}")));
+                            ui.label(p);
+                        });
+                    }
+                });
+            }
+            None => {}
+        }
+    }
+
+    // ------------------------------------------------------------ permissions
+    pub(crate) fn ui_disk_perms(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+        if self.run_button(ui, "Show permissions") {
+            let path = self.target_path();
+            self.spawn(ctx, "Reading permissions", move |_| Msg::Perms(platform::permissions(&path)));
+        }
+        match &self.perms {
+            Some(Ok(t)) => {
+                theme::card(ui, |ui| {
+                    ui.label(mono(t.trim()));
+                });
+            }
+            Some(Err(e)) => empty_note(ui, e),
+            None => {}
+        }
+    }
+}
+
+/// Folder tree: size bar + percentage of the whole scan, expandable.
+fn tree_ui(ui: &mut egui::Ui, node: &DirNode, total: u64, is_root: bool) {
+    let frac = if total > 0 { node.size as f32 / total as f32 } else { 0.0 };
+    let header = |ui: &mut egui::Ui| {
+        ui.add(egui::ProgressBar::new(frac).desired_width(90.0).fill(theme::ACCENT));
+        ui.label(mono(format!("{:>9} {:>5.1}%", human_bytes(node.size), frac * 100.0)));
+        ui.label(&node.name);
+        if ui.small_button(format!("{}  Open", egui_phosphor::regular::FOLDER_OPEN)).clicked() {
+            platform::open_in_explorer(&node.path);
+        }
+    };
+    if node.children.is_empty() {
+        ui.horizontal(|ui| {
+            ui.add_space(ui.spacing().indent);
+            header(ui);
+        });
+    } else {
+        let id = ui.make_persistent_id(("tree", &node.path));
+        CollapsingState::load_with_default_open(ui.ctx(), id, is_root)
+            .show_header(ui, header)
+            .body(|ui| {
+                for c in &node.children {
+                    tree_ui(ui, c, total, false);
+                }
+            });
+    }
+}

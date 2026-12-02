@@ -1,0 +1,118 @@
+//! "Ash" theme: dark neutral greys with one cool steel-blue accent.
+//! Status colors are muted so they signal without shouting.
+
+use eframe::egui::{self, Color32, RichText, Stroke};
+use kitbag_core::disk::Level;
+
+pub const BG: Color32 = Color32::from_rgb(0x1b, 0x1d, 0x20); // window background
+pub const SIDEBAR: Color32 = Color32::from_rgb(0x16, 0x18, 0x1a);
+pub const PANEL: Color32 = Color32::from_rgb(0x23, 0x26, 0x2a); // cards
+pub const PANEL_HI: Color32 = Color32::from_rgb(0x2c, 0x30, 0x35); // hover / inputs
+pub const BORDER: Color32 = Color32::from_rgb(0x3a, 0x3f, 0x45);
+pub const TEXT: Color32 = Color32::from_rgb(0xd6, 0xd9, 0xdd);
+pub const MUTED: Color32 = Color32::from_rgb(0x8b, 0x92, 0x9a);
+pub const ACCENT: Color32 = Color32::from_rgb(0x7f, 0xa6, 0xb8);
+pub const OK: Color32 = Color32::from_rgb(0x7f, 0xb6, 0x85);
+pub const WARN: Color32 = Color32::from_rgb(0xd9, 0xb3, 0x65);
+pub const BAD: Color32 = Color32::from_rgb(0xd4, 0x76, 0x6b);
+
+pub fn apply(ctx: &egui::Context) {
+    let mut fonts = egui::FontDefinitions::default();
+    egui_phosphor::add_to_fonts(&mut fonts, egui_phosphor::Variant::Regular);
+    ctx.set_fonts(fonts);
+    let mut v = egui::Visuals::dark();
+    // Don't force one colour on all text (that would also colour placeholder hints);
+    // set per-state text colours and a dedicated "weak" colour for hints instead.
+    v.override_text_color = None;
+    v.widgets.noninteractive.fg_stroke = Stroke::new(1.0_f32, TEXT);
+    v.widgets.inactive.fg_stroke = Stroke::new(1.0_f32, TEXT);
+    v.widgets.hovered.fg_stroke = Stroke::new(1.0_f32, Color32::from_rgb(0xee, 0xf0, 0xf2));
+    v.widgets.active.fg_stroke = Stroke::new(1.0_f32, Color32::from_rgb(0xee, 0xf0, 0xf2));
+    v.panel_fill = BG;
+    v.window_fill = PANEL;
+    v.extreme_bg_color = Color32::from_rgb(0x14, 0x16, 0x18); // text inputs
+    v.faint_bg_color = Color32::from_rgb(0x20, 0x23, 0x26); // striped rows
+    v.window_stroke = Stroke::new(1.0_f32, BORDER);
+    v.hyperlink_color = ACCENT;
+    v.selection.bg_fill = Color32::from_rgb(0x3b, 0x55, 0x63);
+    v.selection.stroke = Stroke::new(1.0_f32, ACCENT);
+
+    let r = egui::Rounding::same(5.0);
+    for w in [
+        &mut v.widgets.noninteractive,
+        &mut v.widgets.inactive,
+        &mut v.widgets.hovered,
+        &mut v.widgets.active,
+        &mut v.widgets.open,
+    ] {
+        w.rounding = r;
+    }
+    v.widgets.noninteractive.bg_stroke = Stroke::new(1.0_f32, BORDER);
+    v.widgets.inactive.bg_fill = PANEL_HI;
+    v.widgets.inactive.weak_bg_fill = PANEL_HI;
+    v.widgets.inactive.bg_stroke = Stroke::new(1.0_f32, BORDER);
+    v.widgets.hovered.bg_fill = Color32::from_rgb(0x37, 0x3c, 0x42);
+    v.widgets.hovered.weak_bg_fill = Color32::from_rgb(0x37, 0x3c, 0x42);
+    v.widgets.hovered.bg_stroke = Stroke::new(1.0_f32, ACCENT);
+    v.widgets.active.bg_fill = Color32::from_rgb(0x3b, 0x55, 0x63);
+    v.widgets.active.weak_bg_fill = Color32::from_rgb(0x3b, 0x55, 0x63);
+    ctx.set_visuals(v);
+
+    ctx.style_mut(|s| {
+        s.spacing.item_spacing = egui::vec2(8.0, 7.0);
+        s.spacing.button_padding = egui::vec2(12.0, 5.0);
+        s.spacing.interact_size.y = 26.0;
+    });
+}
+
+pub fn muted(text: impl Into<String>) -> RichText {
+    RichText::new(text.into()).color(MUTED)
+}
+
+pub fn level_color(l: Level) -> Color32 {
+    match l {
+        Level::Ok => OK,
+        Level::Warn => WARN,
+        Level::Critical => BAD,
+    }
+}
+
+/// A raised card that groups related content.
+pub fn card<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    egui::Frame::none()
+        .fill(PANEL)
+        .stroke(Stroke::new(1.0_f32, BORDER))
+        .rounding(egui::Rounding::same(8.0))
+        .inner_margin(egui::Margin::same(14.0))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            add(ui)
+        })
+        .inner
+}
+
+/// Page title with a one-line explanation underneath.
+pub fn page_header(ui: &mut egui::Ui, crumb: &str, icon: &str, title: &str, blurb: &str) {
+    ui.label(RichText::new(crumb.to_uppercase()).small().color(MUTED));
+    ui.horizontal(|ui| {
+        ui.label(RichText::new(icon).size(24.0).color(ACCENT));
+        ui.label(RichText::new(title).size(22.0).strong());
+    });
+    ui.label(muted(blurb));
+    ui.add_space(6.0);
+}
+
+pub fn section(ui: &mut egui::Ui, text: &str) {
+    ui.add_space(4.0);
+    ui.label(RichText::new(text.to_uppercase()).small().strong().color(MUTED));
+}
+
+pub fn ok_text(t: impl Into<String>) -> RichText {
+    RichText::new(t.into()).color(OK)
+}
+pub fn warn_text(t: impl Into<String>) -> RichText {
+    RichText::new(t.into()).color(WARN)
+}
+pub fn bad_text(t: impl Into<String>) -> RichText {
+    RichText::new(t.into()).color(BAD)
+}
