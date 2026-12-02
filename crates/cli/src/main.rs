@@ -128,6 +128,8 @@ enum DiskCmd {
         #[arg(short, long, default_value_t = 25)]
         top: usize,
     },
+    /// Deep drive health from S.M.A.R.T. (needs smartctl)
+    Smart,
     /// Empty folders
     Empty { path: PathBuf },
     /// Pictures that look alike (resized or re-saved copies)
@@ -450,6 +452,19 @@ fn disk_cmd(cmd: DiskCmd, j: bool) -> Result<(), String> {
                 println!("{}: {}", b.path, b.detail);
             }
             println!("{} problem file(s)", v.len());
+            Ok(())
+        }
+        DiskCmd::Smart => {
+            let v = kitbag_core::smart::read_all()?;
+            if j {
+                return json(&v);
+            }
+            for d in &v {
+                println!("{:?}  {}  ({})", d.verdict, d.model, d.device);
+                for n in &d.notes {
+                    println!("    {n}");
+                }
+            }
             Ok(())
         }
         DiskCmd::Empty { path } => {

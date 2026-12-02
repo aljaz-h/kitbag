@@ -46,6 +46,7 @@ impl Category {
             Category::Network => &[Page::NetDoctor, Page::NetTrace, Page::NetDns, Page::NetPorts, Page::NetShares],
             Category::Disk => &[
                 Page::DiskVolumes,
+                Page::DiskSmart,
                 Page::DiskSpace,
                 Page::DiskLarge,
                 Page::DiskDupes,
@@ -75,6 +76,7 @@ pub enum Page {
     NetPorts,
     NetShares,
     DiskVolumes,
+    DiskSmart,
     DiskSpace,
     DiskLarge,
     DiskDupes,
@@ -104,6 +106,7 @@ impl Page {
             Page::NetPorts => "Port scanner",
             Page::NetShares => "Mapped drives",
             Page::DiskVolumes => "Volumes & health",
+            Page::DiskSmart => "SMART details",
             Page::DiskSpace => "Space analyzer",
             Page::DiskLarge => "Large & old files",
             Page::DiskDupes => "Duplicate finder",
@@ -134,6 +137,7 @@ impl Page {
             Page::NetPorts => i::PLUGS_CONNECTED,
             Page::NetShares => i::LINK,
             Page::DiskVolumes => i::HARD_DRIVES,
+            Page::DiskSmart => i::HEARTBEAT,
             Page::DiskSpace => i::CHART_PIE,
             Page::DiskLarge => i::FILE,
             Page::DiskDupes => i::COPY,
@@ -162,6 +166,7 @@ impl Page {
             Page::NetDns => "Resolve a hostname through this machine's own resolver.",
             Page::NetPorts => "Check which TCP ports answer on a host.",
             Page::NetShares => "Network drives mapped on this PC and whether they are connected.",
+            Page::DiskSmart => "Deep drive health from S.M.A.R.T.: remapped sectors, wear, temperature, age.",
             Page::DiskVolumes => "Free space on every drive, plus physical drive health.",
             Page::DiskSpace => "See which folders are using the space (like WinDirStat).",
             Page::DiskLarge => "The biggest files, optionally only ones nobody has touched in a long time.",
@@ -214,6 +219,6 @@ mod tests {
             assert_eq!(all.iter().filter(|x| *x == p).count(), 1, "{p:?} listed twice");
             assert!(p.category().is_some());
         }
-        assert_eq!(all.len(), 23); // everything except Home
+        assert_eq!(all.len(), 24); // everything except Home
     }
 }

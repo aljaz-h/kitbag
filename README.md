@@ -22,6 +22,7 @@ search box). The CLI uses the same groups as subcommands.
 | | Mapped drives (Windows) | `kb net shares` |
 | Disk & Storage | Volumes with low-space warnings | `kb disk volumes` |
 | | Physical drive health (Windows) | `kb disk health` |
+| | SMART details (needs smartctl) | `kb disk smart` |
 | | Space analyzer (folder sizes) | `kb disk tree C:\Users -d 3` |
 | | Large & old files | `kb disk large C:\ --min-mb 500`, `kb disk old C:\ --days 365` |
 | | Duplicate finder (read-only) | `kb disk dupes D:\ --min-mb 5` |
@@ -72,7 +73,9 @@ Run the tests: `cargo test --workspace`
 - If you press Cancel, results are whatever was found so far (the status bar says so).
 - The read-error scan finds unreadable or slow *files*; it is not a raw sector scan.
 - "Drive health" is Windows' own health summary plus a few counters (temperature, wear,
-  hours, error totals), not a full SMART attribute table.
+  hours, error totals). For real SMART data use "SMART details", which runs `smartctl`
+  (smartmontools, GPL). Kitbag does not ship it: install smartmontools or put `smartctl.exe`
+  next to `kitbag.exe` (or in a `tools` folder beside it), and run as administrator.
 - Mapped drives shows the raw output of `net use`; it does not test each share.
 - **CLI commands are now grouped**: `kb doctor` became `kb net doctor`, `kb sys` became
   `kb sys info`, `kb hash` became `kb util hash`, and so on.

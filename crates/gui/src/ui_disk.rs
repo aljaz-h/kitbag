@@ -269,6 +269,65 @@ impl App {
     }
 
     // ------------------------------------------------------------ empty folders
+    pub(crate) fn ui_disk_smart(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+        use kitbag_core::smart::Verdict;
+        theme::card(ui, |ui| {
+            if self.run_button(ui, "Read SMART data") {
+                self.spawn(ctx, "Reading SMART data", |_| Msg::Smart(kitbag_core::smart::read_all()));
+            }
+            ui.label(theme::muted(
+                "Needs smartctl (smartmontools): place smartctl.exe next to kitbag.exe, or install smartmontools. Run kitbag as administrator.",
+            ));
+        });
+        match &self.smart {
+            Some(Err(e)) => {
+                theme::card(ui, |ui| {
+                    ui.label(theme::warn_text(e));
+                });
+            }
+            Some(Ok(disks)) => {
+                for d in disks {
+                    theme::card(ui, |ui| {
+                        let (txt, col) = match d.verdict {
+                            Verdict::Good => ("GOOD", theme::OK),
+                            Verdict::Warning => ("WARNING", theme::WARN),
+                            Verdict::Failing => ("FAILING", theme::BAD),
+                            Verdict::Unknown => ("UNKNOWN", theme::MUTED),
+                        };
+                        ui.horizontal(|ui| {
+                            ui.label(RichText::new(txt).strong().color(col));
+                            ui.label(RichText::new(&d.model).strong());
+                            ui.label(theme::muted(&d.device));
+                            if let Some(c) = d.capacity_bytes {
+                                ui.label(theme::muted(human_bytes(c)));
+                            }
+                        });
+                        let mut facts: Vec<String> = Vec::new();
+                        if let Some(t) = d.temperature_c {
+                            facts.push(format!("{t} C"));
+                        }
+                        if let Some(h) = d.power_on_hours {
+                            facts.push(format!("{} days powered on", h / 24));
+                        }
+                        if let Some(w) = d.percentage_used {
+                            facts.push(format!("{w}% worn"));
+                        }
+                        if let Some(r) = d.reallocated_sectors {
+                            facts.push(format!("{r} remapped"));
+                        }
+                        if !facts.is_empty() {
+                            ui.label(theme::muted(facts.join("  |  ")));
+                        }
+                        for n in &d.notes {
+                            ui.label(n);
+                        }
+                    });
+                }
+            }
+            None => {}
+        }
+    }
+
     pub(crate) fn ui_disk_similar(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         theme::card(ui, |ui| {
             ui.horizontal(|ui| {

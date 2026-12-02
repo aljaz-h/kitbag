@@ -8,6 +8,7 @@ pub mod net;
 pub mod password;
 pub mod platform;
 pub mod report;
+pub mod smart;
 pub mod subnet;
 pub mod system;
 pub mod trace;
