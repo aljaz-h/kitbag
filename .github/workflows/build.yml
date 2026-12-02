@@ -112,7 +112,7 @@ jobs:
           $env:PATH += ";$env:USERPROFILE\.dotnet\tools"
           New-Item -ItemType Directory -Force dist | Out-Null
           $msi = "dist/kitbag-$ver-x64.msi"
-          wix build installer/kitbag.wxs -arch x64 -sval -d Version=$ver -d Bin=target/release -d Root=. -o $msi
+          wix build installer/kitbag.wxs -arch x64 -d Version=$ver -d Bin=target/release -d Root=. -o $msi
           if ($LASTEXITCODE -ne 0) { throw "wix build failed" }
           ./scripts/sign.ps1 $msi
           $msiPath = (Resolve-Path $msi).Path
