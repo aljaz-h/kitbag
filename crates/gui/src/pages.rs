@@ -50,8 +50,41 @@ impl Category {
 
     pub fn pages(self) -> &'static [Page] {
         match self {
-            Category::System => &[Page::SysOverview, Page::SysProcs, Page::SysStartup, Page::SysEvents, Page::SysServices, Page::SysHardware, Page::SysBattery, Page::SysTemps, Page::SysTasks, Page::SysDevices, Page::SysPrinters, Page::SysSoftware],
-            Category::Network => &[Page::NetDoctor, Page::NetTrace, Page::NetPing, Page::NetDns, Page::NetPublicIp, Page::NetPorts, Page::NetListen, Page::NetWifi, Page::NetLan, Page::NetShares, Page::NetHosts],
+            Category::System => &[
+                Page::SysOverview,
+                Page::SysProcs,
+                Page::SysStartup,
+                Page::SysEvents,
+                Page::SysServices,
+                Page::SysHardware,
+                Page::SysBattery,
+                Page::SysTemps,
+                Page::SysTasks,
+                Page::SysDevices,
+                Page::SysPrinters,
+                Page::SysSoftware,
+                Page::DiagSlow,
+                Page::DiagCrashes,
+                Page::DiagReliability,
+                Page::DiagMemory,
+                Page::DiagStress,
+                Page::DiagSoft,
+                Page::DiagProcs,
+            ],
+            Category::Network => &[
+                Page::NetDoctor,
+                Page::NetTrace,
+                Page::NetPing,
+                Page::NetDns,
+                Page::NetPublicIp,
+                Page::NetPorts,
+                Page::NetListen,
+                Page::NetWifi,
+                Page::NetLan,
+                Page::NetShares,
+                Page::NetHosts,
+                Page::NetSpeed,
+            ],
             Category::Disk => &[
                 Page::DiskVolumes,
                 Page::DiskSmart,
@@ -69,8 +102,15 @@ impl Category {
             ],
             Category::Security => &[Page::SysSecurity, Page::Compliance, Page::SysAccounts],
             Category::Utilities => &[Page::UtilHash, Page::UtilSubnet, Page::UtilPass],
-            Category::Fix => &[Page::FixIt],
-            Category::Reports => &[Page::HealthCheck, Page::Report, Page::Support],
+            Category::Fix => &[Page::FixIt, Page::DiagUpdate, Page::Help, Page::Toolbox],
+            Category::Reports => &[
+                Page::HealthCheck,
+                Page::CustomerSummary,
+                Page::Snapshots,
+                Page::Notes,
+                Page::Report,
+                Page::Support,
+            ],
         }
     }
 }
@@ -124,6 +164,20 @@ pub enum Page {
     FixIt,
     Report,
     HealthCheck,
+    DiagSlow,
+    DiagCrashes,
+    DiagReliability,
+    DiagMemory,
+    DiagStress,
+    DiagSoft,
+    DiagProcs,
+    NetSpeed,
+    DiagUpdate,
+    Help,
+    Toolbox,
+    Snapshots,
+    CustomerSummary,
+    Notes,
 }
 
 impl Page {
@@ -144,6 +198,20 @@ impl Page {
             Page::NetHosts => "Hosts file",
             Page::Support => "Diagnostics & support",
             Page::HealthCheck => "Full health check",
+            Page::DiagSlow => "Why is this PC slow?",
+            Page::DiagCrashes => "Crashes & blue screens",
+            Page::DiagReliability => "Reliability history",
+            Page::DiagMemory => "Memory test results",
+            Page::DiagStress => "Stress test",
+            Page::DiagSoft => "Software problems",
+            Page::DiagProcs => "Running program check",
+            Page::NetSpeed => "Internet speed test",
+            Page::DiagUpdate => "Windows Update troubleshooter",
+            Page::Help => "Help: what to try next",
+            Page::Toolbox => "Toolbox",
+            Page::Snapshots => "Before & after snapshots",
+            Page::CustomerSummary => "Customer summary",
+            Page::Notes => "Notes for this PC",
             Page::SysDevices => "Problem devices",
             Page::SysPrinters => "Printers",
             Page::SysSoftware => "Software & updates",
@@ -211,6 +279,20 @@ impl Page {
             Page::SysTemps => i::THERMOMETER,
             Page::Compliance => i::SEAL_CHECK,
             Page::HealthCheck => i::HEART_STRAIGHT,
+            Page::DiagSlow => i::GAUGE,
+            Page::DiagCrashes => i::BUG,
+            Page::DiagReliability => i::CLOCK_COUNTER_CLOCKWISE,
+            Page::DiagMemory => i::MEMORY,
+            Page::DiagStress => i::LIGHTNING,
+            Page::DiagSoft => i::PACKAGE,
+            Page::DiagProcs => i::SEAL_CHECK,
+            Page::NetSpeed => i::WIFI_HIGH,
+            Page::DiagUpdate => i::ARROWS_CLOCKWISE,
+            Page::Help => i::BOOK_OPEN,
+            Page::Toolbox => i::TOOLBOX,
+            Page::Snapshots => i::CAMERA,
+            Page::CustomerSummary => i::CLIPBOARD_TEXT,
+            Page::Notes => i::NOTE_PENCIL,
             Page::DiskVolumes => i::HARD_DRIVES,
             Page::DiskSmart => i::HEARTBEAT,
             Page::DiskSpace => i::CHART_PIE,
@@ -262,6 +344,20 @@ impl Page {
             Page::Support => "Crash reports, the log, and what to send when something goes wrong.",
             Page::NetHosts => "The hosts file can silently redirect websites. See every entry and what is suspicious.",
             Page::HealthCheck => "One pass over storage, memory, security, updates, battery, start-up, services and errors.",
+            Page::DiagSlow => "Checks processor, memory, disk, heat, power plan and start-up load together and names the likely cause.",
+            Page::DiagCrashes => "Reads blue-screen codes, crash dumps and application crashes and says what they usually mean.",
+            Page::DiagReliability => "A day-by-day view of failures and installs, linking problems to what changed just before.",
+            Page::DiagMemory => "Shows the result of Windows Memory Diagnostic and can start a new test.",
+            Page::DiagStress => "Loads the processor and memory for a short time and watches heat and speed. Cancel any time.",
+            Page::DiagSoft => "Pending restarts, broken uninstall entries, duplicate runtimes and a disabled installer service.",
+            Page::DiagProcs => "Checks the signatures of running programs and flags impostors and unsigned programs in user folders.",
+            Page::NetSpeed => "Measures download speed with a short test. Contacts the internet only when you click.",
+            Page::DiagUpdate => "Finds why updates fail: services, pending restart, policy, space and the error codes in the log.",
+            Page::Help => "Offline step-by-step guides for everyday problems, linked to the tools that help.",
+            Page::Toolbox => "Finds and starts companion tools such as Process Explorer and Autoruns if you have copied them next to Kitbag.",
+            Page::Snapshots => "Save the state of this PC, change something, save again, and see exactly what changed.",
+            Page::CustomerSummary => "A plain-language summary of what was checked, found and done, ready to hand over.",
+            Page::Notes => "Notes kept with this PC's history, so the next visit starts with context.",
             Page::NetShares => "Network drives mapped on this PC and whether they are connected.",
             Page::DiskSmart => "Deep drive health from S.M.A.R.T.: remapped sectors, wear, temperature, age.",
             Page::DiskVolumes => "Free space on every drive, plus physical drive health.",
@@ -350,7 +446,7 @@ mod tests {
             assert_eq!(all.iter().filter(|x| *x == p).count(), 1, "{p:?} listed twice");
             assert!(p.category().is_some());
         }
-        assert_eq!(all.len(), 46); // everything except Home
+        assert_eq!(all.len(), 60); // everything except Home
     }
 
     #[test]
@@ -369,5 +465,43 @@ mod tests {
         assert!(!Page::SysHardware.matches("hardware wifi"));
         assert!(Page::NetLan.match_rank("local") == 0);
         assert!(Page::NetLan.match_rank("network") == 1);
+    }
+
+    #[test]
+    fn every_page_reference_in_help_and_findings_resolves() {
+        for g in kitbag_core::help::GUIDES {
+            for p in g.pages {
+                assert!(
+                    Page::from_id(p).is_some(),
+                    "guide {} points at unknown page {p}",
+                    g.id
+                );
+            }
+        }
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../core/src");
+        let mut seen = 0;
+        for entry in std::fs::read_dir(dir).unwrap().flatten() {
+            let Ok(text) = std::fs::read_to_string(entry.path()) else {
+                continue;
+            };
+            for part in text.split(".page(\"").skip(1) {
+                let id = part.split('"').next().unwrap();
+                assert!(
+                    Page::from_id(id).is_some(),
+                    "{} refers to unknown page {id}",
+                    entry.path().display()
+                );
+                seen += 1;
+            }
+        }
+        assert!(seen > 0);
+        for c in kitbag_core::toolbox::COMPANIONS {
+            if let Some(p) = c.used_by {
+                assert!(
+                    Page::from_id(p).is_some(),
+                    "toolbox refers to unknown page {p}"
+                );
+            }
+        }
     }
 }

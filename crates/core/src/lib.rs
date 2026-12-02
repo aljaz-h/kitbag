@@ -58,3 +58,8 @@ pub mod lan;
 pub mod tasks;
 pub mod healthreport;
 pub mod settings;
+pub mod help;
+pub mod scriptrunner;
+pub mod snapshot;
+pub mod summary;
+pub mod toolbox;

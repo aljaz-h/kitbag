@@ -11,6 +11,9 @@ use std::fmt::Write as _;
 impl App {
     /// The current page's results as plain text, or `None` when there is nothing to export.
     pub(crate) fn export_text(&self) -> Option<String> {
+        if let Some(t) = self.diag_export_text() {
+            return t;
+        }
         let mut s = String::new();
         let err = |e: &String| format!("Error: {e}\n");
         match self.page {

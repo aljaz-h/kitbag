@@ -17,6 +17,7 @@ mod ui_util;
 mod export;
 mod ui_win;
 mod ui_win2;
+mod ui_diag;
 
 use eframe::egui::{self, RichText};
 use kitbag_core::disk::{self, CleanupStats, CleanupTarget, DirNode, DupGroup, FoundFile, Progress, ReadScanReport, SpeedResult, VolumeInfo};
@@ -79,6 +80,8 @@ enum Msg {
     Scan(ReadScanReport),
     LongPaths(Vec<(usize, String)>),
     Perms(Result<String, String>),
+    Tool(&'static str, Result<kitbag_core::diag::ToolReport, String>),
+    Snap(Result<(kitbag_core::snapshot::Snapshot, PathBuf), String>),
 }
 
 struct App {
@@ -181,6 +184,22 @@ struct App {
     wifi: Option<Result<kitbag_core::wifi::WifiReport, String>>,
     listen: Option<Result<Vec<kitbag_core::listen::Listener>, String>>,
     repair_confirm: Option<&'static str>,
+    tool_reports: std::collections::HashMap<&'static str, Result<kitbag_core::diag::ToolReport, String>>,
+    page_note: Option<String>,
+    snap_label: String,
+    snap_msg: Option<String>,
+    snap_list: Vec<(String, String, PathBuf)>,
+    snap_a: usize,
+    snap_b: usize,
+    snap_diff: Option<Result<kitbag_core::diag::ToolReport, String>>,
+    summary_text: String,
+    summary_technical: bool,
+    note_input: String,
+    note_msg: Option<String>,
+    help_query: String,
+    help_sel: Option<&'static str>,
+    scripts: Option<(Vec<kitbag_core::scriptrunner::Script>, Option<String>)>,
+    script_confirm: Option<String>,
     repair_result: Option<Result<kitbag_core::repair::RepairResult, String>>,
     is_admin: bool,
     smart: Option<Result<Vec<kitbag_core::smart::SmartDisk>, String>>,
@@ -322,6 +341,22 @@ impl App {
             wifi: None,
             listen: None,
             repair_confirm: None,
+            tool_reports: Default::default(),
+            page_note: None,
+            snap_label: String::new(),
+            snap_msg: None,
+            snap_list: Vec::new(),
+            snap_a: 1,
+            snap_b: 0,
+            snap_diff: None,
+            summary_text: String::new(),
+            summary_technical: false,
+            note_input: String::new(),
+            note_msg: None,
+            help_query: String::new(),
+            help_sel: None,
+            scripts: None,
+            script_confirm: None,
             repair_result: None,
             is_admin: kitbag_core::repair::is_admin(),
             smart: None,
@@ -482,6 +517,19 @@ impl App {
                 Msg::Wifi(r) => self.wifi = Some(r),
                 Msg::Listen(r) => self.listen = Some(r),
                 Msg::Repaired(r) => self.repair_result = Some(r),
+                Msg::Tool(id, r) => {
+                    self.tool_reports.insert(id, r);
+                }
+                Msg::Snap(r) => {
+                    self.snap_msg = Some(match r {
+                        Ok((s, p)) => format!("Saved \"{}\" ({} items) to {}", s.label, s.metrics.len() + s.lists.values().map(|l| l.len()).sum::<usize>(), p.display()),
+                        Err(e) => e,
+                    });
+                    self.snap_list = kitbag_core::snapshot::list();
+                    self.snap_a = if self.snap_list.len() > 1 { 1 } else { 0 };
+                    self.snap_b = 0;
+                    self.snap_diff = None;
+                }
                 Msg::Smart(r) => self.smart = Some(r),
                 Msg::Similar(r) => self.similar = Some(r),
                 Msg::Bad(b) => self.bad_files = Some(b),
@@ -623,7 +671,8 @@ impl eframe::App for App {
                         return;
                     }
                     let page = self.page;
-                    let drawn = kitbag_core::crash::guard(std::panic::AssertUnwindSafe(|| match page {
+                    let drawn = kitbag_core::crash::guard(std::panic::AssertUnwindSafe(|| {
+                    match page {
                         Page::Home => self.ui_home(ui, ctx),
                         Page::SysOverview => self.ui_sys_overview(ui, ctx),
                         Page::SysProcs => self.ui_sys_procs(ui, ctx),
@@ -671,6 +720,11 @@ impl eframe::App for App {
                         Page::NetHosts => self.ui_net_hosts(ui, ctx),
                         Page::Support => self.ui_support(ui, ctx),
                         Page::Compliance => self.ui_compliance(ui, ctx),
+                        Page::DiagSlow | Page::DiagCrashes | Page::DiagReliability | Page::DiagUpdate | Page::NetSpeed | Page::DiagStress | Page::DiagMemory | Page::DiagSoft | Page::DiagProcs | Page::Snapshots | Page::CustomerSummary | Page::Notes | Page::Help | Page::Toolbox => {
+                            self.diag_page(ui, ctx);
+                        }
+                    }
+                    self.diag_embedded(ui, ctx);
                     }));
                     if let Err(e) = drawn {
                         self.page_error = Some((page, e));
@@ -681,6 +735,7 @@ impl eframe::App for App {
 
         self.cleanup_confirm_window(ctx);
         self.repair_confirm_window(ctx);
+        self.script_confirm_window(ctx);
         self.palette_window(ctx);
         self.crash_window(ctx);
     }

@@ -112,6 +112,48 @@ jobs:
             & ./target/release/kb.exe diag $id 2>&1
             Write-Host ("exit code: {0}, {1:N1} s" -f $LASTEXITCODE, $sw.Elapsed.TotalSeconds)
           }
+      - name: Snapshots, notes, guides, summary and vetted scripts (these assert)
+        shell: pwsh
+        run: |
+          $kb = (Resolve-Path ./target/release/kb.exe).Path
+          function Need($ok, $what) { if (-not $ok) { throw "FAILED: $what" } else { Write-Host "ok: $what" } }
+
+          & $kb notes "ci note" | Out-Host
+          Need ((& $kb notes) -match 'ci note') "a note is saved and listed"
+
+          & $kb snapshot take before | Out-Host
+          Start-Sleep -Seconds 2
+          & $kb snapshot take after | Out-Host
+          $d = (& $kb snapshot diff) -join "`n"
+          Write-Host $d
+          Need ($d -match 'Before and after') "snapshot diff runs on two snapshots"
+          Need ((& $kb snapshot list).Count -ge 2) "both snapshots are listed"
+
+          Need ((& $kb guide) -match 'blue-screen') "guides are listed"
+          Need ((& $kb guide 'blue screen') -match 'stop code') "a guide is found by words"
+
+          $s = (& $kb summary) -join "`n"
+          Write-Host $s
+          Need ($s -match 'WHAT WE CHECKED') "the customer summary is built"
+
+          # Vetted scripts: runs when the hash matches, refuses after the file is edited.
+          $t = Join-Path $env:RUNNER_TEMP 'kbfix'
+          New-Item -ItemType Directory -Force $t | Out-Null
+          Copy-Item $kb (Join-Path $t 'kb.exe')
+          Set-Content (Join-Path $t 'hello.ps1') "Write-Output 'kitbag-script-ran'"
+          $h = (& $kb fix hash (Join-Path $t 'hello.ps1')).Trim()
+          Need ($h -match '^[0-9a-f]{64}$') "fix hash prints a SHA-256"
+          $json = @{ schema = 1; fixes = @(@{ id = 'hello'; name = 'Hello'; description = 'test'; file = 'hello.ps1'; sha256 = $h; admin = $false }) } | ConvertTo-Json -Depth 5
+          Set-Content (Join-Path $t 'fixes.json') $json
+          $kt = Join-Path $t 'kb.exe'
+          Need ((& $kt fix scripts) -match 'hello') "the approved script is listed"
+          $out = (& $kt fix script hello --yes 2>&1) -join "`n"
+          Need ($out -match 'kitbag-script-ran') "an approved script runs"
+          Add-Content (Join-Path $t 'hello.ps1') "Write-Output 'tampered'"
+          $out = (& $kt fix script hello --yes 2>&1) -join "`n"
+          Write-Host $out
+          Need (($out -notmatch 'kitbag-script-ran') -and ($out -notmatch 'tampered')) "an edited script is refused and does not run"
+          Need ((& $kt audit show) -match 'script') "script runs are in the audit log"
       - name: Build and test the installer (MSI)
         shell: pwsh
         env:

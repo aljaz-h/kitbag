@@ -86,6 +86,26 @@ Only two features use the internet, each only when asked: the public IP lookup (
 
 Off by default. A person can click **Check for updates**, or tick *Check when Kitbag starts* (at most once a day). Kitbag reads one small file, `latest.json` (version, release page, download link, SHA-256, notes), and says whether it is newer. It **never downloads or installs anything**. To control updates centrally, publish your own `latest.json` internally and set `UpdateUrl`, or set `DisableUpdateCheck`.
 
+## Troubleshooting tools and the per-PC history
+
+`kb diag` lists the troubleshooting tools; `kb diag <id>` runs one and exits with 0 (clean), 1 (problems), 2 (things to check) or 3 (could not run). Every tool reads Windows data by event ID and property rather than by translated text, has a timeout, and reports "could not check" with a reason when Windows gives nothing.
+
+Tools that contact the internet run only when clicked or named on the command line, honour the proxy, and are blocked by `DisableNetworkLookups`: the connection test (1.1.1.1, 8.8.8.8, example.com, msftconnecttest.com) and the speed test (a 25 MB download from speed.cloudflare.com; set the environment variable `KITBAG_SPEED_URL` to an internal http(s) file to measure your own network instead). `KITBAG_STRESS_SECS` (5-300, default 20) and `KITBAG_STRESS_MB` set the length and memory size of the stress test, which stops itself at 95 °C.
+
+Kitbag keeps, per PC, notes, drive and battery readings and before/after snapshots in `kitbag-reports\machines\<computer name>-<id>` beside the program (or in the user profile when installed). Nothing is sent anywhere. Snapshots and notes only write to that folder, not to the PC, so read-only mode does not block them; both are logged.
+
+## Approved scripts
+
+Put a `fixes.json` next to `kitbag.exe`/`kb.exe` (or in `%ProgramData%\Kitbag` for installed copies) to add your own PowerShell fixes to **Fix it**:
+
+```json
+{ "schema": 1, "fixes": [
+  { "id": "clear-teams", "name": "Clear Teams cache", "description": "Closes Teams and deletes its cache.",
+    "file": "clear-teams.ps1", "sha256": "<output of: kb fix hash clear-teams.ps1>", "admin": false } ] }
+```
+
+`file` must be a plain `.ps1` name beside the list (no folders; links are refused). A script runs only if its SHA-256 matches the list, in the window (`Fix it`) or with `kb fix script <id>`; every run is audited, and read-only mode blocks it. **The hash catches accidental edits and corrupted copies. It is not code signing:** anyone who can edit `fixes.json` can approve any script, so keep that folder write-protected for ordinary users.
+
 ## When a page is empty: the self-check
 
 **Reports > Diagnostics & support > Self-check** (or `kb selfcheck`) explains the usual causes: not running as administrator (with a *Restart as administrator* button), PowerShell blocked or in Constrained Language Mode (AppLocker / Device Guard), WMI not answering, folders not writable, proxy and policy in effect. Tools that give fuller answers as administrator say so at the top of the page.

@@ -97,6 +97,13 @@ pub fn judge(items: &[Item], windir: &str) -> Vec<Finding> {
     if other_unsigned > 0 {
         v.push(Finding::info("Other unsigned programs", format!("{other_unsigned} unsigned program(s) run from normal install folders. Common for small or older software.")));
     }
+    if !items.is_empty()
+        && items
+            .iter()
+            .all(|i| i.status.is_empty() || i.status.eq_ignore_ascii_case("unreadable"))
+    {
+        return vec![Finding::unknown("Program signatures", "Windows did not return signature information for any program, so nothing could be judged. The signature check may be blocked on this PC.")];
+    }
     if v.iter().all(|f| f.severity > crate::diag::Severity::Warn) {
         v.insert(0, Finding::ok("Running programs", format!("{} program(s) checked: nothing suspicious in their signatures or locations.", items.len())));
     }
@@ -104,8 +111,9 @@ pub fn judge(items: &[Item], windir: &str) -> Vec<Finding> {
 }
 
 const SCRIPT: &str = r#"$ErrorActionPreference='SilentlyContinue'
+Import-Module Microsoft.PowerShell.Security
 $paths=@(Get-Process|Where-Object{$_.Path}|Group-Object Path|Select-Object -First 150|ForEach-Object{[pscustomobject]@{Name=$_.Group[0].ProcessName;Path=$_.Name}})
-$items=@($paths|ForEach-Object{$s=Get-AuthenticodeSignature -LiteralPath $_.Path;[pscustomobject]@{Name=$_.Name;Path=$_.Path;Status=[string]$s.Status;Signer=[string]$s.SignerCertificate.Subject}})
+$items=@($paths|ForEach-Object{$s=Get-AuthenticodeSignature -LiteralPath $_.Path;[pscustomobject]@{Name=$_.Name;Path=$_.Path;Status=$(if($s){[string]$s.Status}else{'Unreadable'});Signer=[string]$s.SignerCertificate.Subject}})
 [pscustomobject]@{Items=@($items)}|ConvertTo-Json -Compress -Depth 4"#;
 
 pub fn report(_p: &Progress) -> Result<ToolReport, String> {

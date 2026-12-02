@@ -21,7 +21,7 @@ One small file, nothing to install: diagnose slow PCs, flaky networks, failing d
 - **Portable.** `kitbag-<version>.exe` (desktop app) and `kb-<version>.exe` (terminal) are single files. Put them on a USB stick, run them on any Windows PC. No installer, no Visual C++ runtime needed.
 - **Explains, not just dumps.** Results come with plain-language verdicts: "Traffic stops after hop 4", "3 sectors remapped: the surface is wearing out", "The PC shut down without a clean shutdown".
 - **Safe by default.** Almost everything is read-only. The few tools that change anything ask first.
-- Kitbag never phones home. Two features use the internet, each only when you click: **Public IP & ISP** (`kb net ip`) asks [ipinfo.io](https://ipinfo.io), so your public address is sent to that service, and **Check for updates** reads one small file from GitHub (off unless you click, or tick *Check when Kitbag starts*; it never downloads or installs anything). Both honour your proxy and can be switched off by policy.
+- Kitbag never phones home. Four features use the internet, each only when you click: **Public IP & ISP** (`kb net ip`) asks [ipinfo.io](https://ipinfo.io), so your public address is sent to that service; the **Connection test** (`kb diag connect`) contacts 1.1.1.1, 8.8.8.8, example.com and msftconnecttest.com; the **Internet speed test** (`kb diag speed`) downloads a 25 MB test file from speed.cloudflare.com (or the address in `KITBAG_SPEED_URL`); and **Check for updates** reads one small file from GitHub (off unless you click, or tick *Check when Kitbag starts*; it never downloads or installs anything). Both honour your proxy and can be switched off by policy.
 - Everything that changes the computer is written to a tamper-evident **audit log** with your user name (`kb audit show`).
 - **Health at a glance.** The Home screen runs a quick check on start-up and shows traffic lights for storage, memory, security, updates, start-up programs, services and recent errors.
 - **Fast to use.** Press **Ctrl+K** to jump to any tool, star the ones you use most to pin them to the top of the sidebar, and click any table header to sort.
@@ -46,8 +46,9 @@ One small file, nothing to install: diagnose slow PCs, flaky networks, failing d
 | **Network** | Network doctor, traceroute, live ping graph, DNS lookup, public IP and ISP, port scanner, listening ports and the program behind each, Wi-Fi diagnostics, local network scan (every device with name and maker), mapped drives, hosts file viewer |
 | **Disk & Storage** | Volumes and health, SMART details, space analyzer, large and old files, duplicate finder, similar pictures, damaged or mislabeled files, cleanup assistant, empty folders, speed test, read-error scan, long paths, permissions |
 | **Security** | One-page security check (antivirus, firewall, BitLocker, updates, activation, Secure Boot, TPM), local accounts and administrators |
-| **Fix it** | One-click fixes: flush DNS, renew IP, restart Explorer, clear print queue, reset Winsock/TCP-IP, `sfc`, `DISM` (always asks first) |
-| **Reports** | Full health check (traffic lights with details), ticket report |
+| **Troubleshooting** | *Why is this PC slow?*, crashes and blue screens with the stop code explained, reliability history, Windows Update troubleshooter, driver check, step-by-step connection test, internet speed test, Wi-Fi signal monitor, printer connection test, drive and battery trends, stress test with temperature, memory-diagnostic results, software problems, running-program signature check |
+| **Fix it** | One-click fixes: flush DNS, renew IP, restart Explorer, clear print queue, reset Winsock/TCP-IP, reset Windows Update, restart network adapters, resync the clock, `sfc`, `DISM` (always asks first), plus your own approved scripts, offline step-by-step guides (*what to try next*) and a toolbox that finds and starts Process Explorer, Autoruns and similar |
+| **Reports** | Customer summary in plain language, before/after snapshots, notes kept with each PC, full health check, ticket report |
 | **Utilities** | File hashes (SHA-256, MD5), IPv4 subnet calculator, password generator, ticket report |
 
 <details>
@@ -128,6 +129,11 @@ kb sys hardware                  # model and serial number
 kb disk large C:\ --min-mb 500   # biggest files
 kb disk cleanup                  # dry run; add --apply to delete (asks to confirm)
 kb fix list                      # available one-click fixes
+kb diag                          # list the troubleshooting tools; `kb diag slow` runs one
+kb snapshot take before          # ...change something...  kb snapshot take after  &&  kb snapshot diff
+kb guide "blue screen"           # offline step-by-step help
+kb summary                       # plain-language summary for the PC's owner
+kb notes "replaced the PSU"      # a note kept with this PC
 kb report -o report.txt          # system, volumes and network in one ticket-ready file
 ```
 
@@ -155,6 +161,9 @@ Kitbag can be deployed and managed centrally: a silent **MSI**, **Group Policy /
 
 ## Known limits
 
+- The troubleshooting tools (slow PC, crashes, reliability, updates, drivers, connection test, speed test, stress test, snapshots) are exercised on a GitHub Windows virtual machine on every change, which has no battery, Wi-Fi, printers or real temperature sensors and no real blue screens. **They have not been tried on real faulty PCs yet.** Where Windows gives no data they say "could not check" and why, rather than guessing. The stress test is short by default; set `KITBAG_STRESS_SECS` (5-300) for longer.
+- Per-PC history, notes and snapshots are stored on the stick (or wherever Kitbag runs from) under `kitbag-reports\machines\<computer name>-<id>`. A PC reimaged with a new Windows identity starts a new history.
+- Kitbag does not ship other vendors' tools (Sysinternals, smartmontools). The *Toolbox* finds them if you copy them into the `tools` folder beside Kitbag.
 - Most system, security and network tools use Windows features (PowerShell, `netsh`, `winget`) and say so on other systems. They are tested on a GitHub Windows machine on every change, but that machine has no battery, Wi-Fi or physical disks, so **battery, Wi-Fi and the one-click fixes have not been exercised on real hardware yet**. Please report anything that looks wrong.
 - Wi-Fi diagnostics read Windows' English labels.
 - Folders Windows won't let you open are skipped (the count is shown); run as administrator to include more.

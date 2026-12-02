@@ -12,7 +12,15 @@ fn check(name: &str, status: Status, detail: impl Into<String>) -> SecurityCheck
 }
 
 /// The pages that give fuller answers with administrator rights.
-pub const NEEDS_ADMIN: &[&str] = &["DiskSmart", "SysSecurity", "Compliance", "FixIt", "HealthCheck"];
+pub const NEEDS_ADMIN: &[&str] = &[
+    "DiskSmart",
+    "SysSecurity",
+    "Compliance",
+    "FixIt",
+    "HealthCheck",
+    "DiagCrashes",
+    "DiagUpdate",
+];
 
 pub fn page_needs_admin(page_id: &str) -> bool {
     NEEDS_ADMIN.contains(&page_id)

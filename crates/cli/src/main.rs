@@ -72,6 +72,27 @@ enum Cmd {
         /// Tool id, e.g. slow, crashes, connect. Leave out to list them
         tool: Option<String>,
     },
+    /// Save the state of this PC and compare saved states: `kb snapshot take before`, then `kb snapshot diff`
+    Snapshot {
+        #[command(subcommand)]
+        cmd: SnapCmd,
+    },
+    /// Notes kept with this PC's history: `kb notes` lists them, `kb notes "text"` adds one
+    Notes {
+        /// The note to add. Leave out to list the notes
+        text: Vec<String>,
+    },
+    /// Offline troubleshooting guides: `kb guide` lists them, `kb guide "blue screen"` shows one
+    Guide {
+        /// A guide id or a few words describing the problem
+        topic: Vec<String>,
+    },
+    /// A plain-language summary for the PC's owner: what was checked, found and done
+    Summary {
+        /// Add the technical details at the end
+        #[arg(long)]
+        technical: bool,
+    },
     /// Can Kitbag do its job here? Administrator rights, PowerShell, folders, proxy, policy
     Selfcheck,
     /// Look for a newer version (reads one small file; never downloads or installs anything)
@@ -92,7 +113,28 @@ enum Cmd {
 }
 
 #[derive(Subcommand)]
+enum SnapCmd {
+    /// Save the current state under a label
+    Take { label: Option<String> },
+    /// List saved snapshots for this PC
+    List,
+    /// Compare two snapshots (files). With no arguments: the two most recent
+    Diff { earlier: Option<PathBuf>, later: Option<PathBuf> },
+}
+
+#[derive(Subcommand)]
 enum FixCmd {
+    /// Print the SHA-256 of a script, for fixes.json
+    Hash { file: PathBuf },
+    /// List the scripts approved in fixes.json
+    Scripts,
+    /// Run an approved script, e.g. `kb fix script my-cleanup`
+    Script {
+        id: String,
+        /// Do not ask for confirmation
+        #[arg(short, long)]
+        yes: bool,
+    },
     /// Show the available fixes
     List,
     /// Run one fix, e.g. `kb fix run flush-dns`
@@ -393,6 +435,100 @@ fn run(cli: Cli) -> Result<(), String> {
                 }
             }
         }
+        Cmd::Snapshot { cmd } => {
+            use kitbag_core::snapshot;
+            match cmd {
+                SnapCmd::Take { label } => {
+                    let s = snapshot::take(label.as_deref().unwrap_or("snapshot"));
+                    let path = snapshot::save(&s)?;
+                    println!("Saved {:?} ({} readings, {} lists) to {}", s.label, s.metrics.len(), s.lists.len(), path.display());
+                    for sk in &s.skipped {
+                        println!("  not read: {sk}");
+                    }
+                    Ok(())
+                }
+                SnapCmd::List => {
+                    let l = snapshot::list();
+                    if l.is_empty() {
+                        println!("No snapshots for this PC yet.");
+                    }
+                    for (label, time, path) in l {
+                        println!("{time}  {label:<20} {}", path.display());
+                    }
+                    Ok(())
+                }
+                SnapCmd::Diff { earlier, later } => {
+                    let (a, b) = match (earlier, later) {
+                        (Some(a), Some(b)) => (a, b),
+                        _ => {
+                            let mut l = snapshot::list();
+                            l.sort_by(|x, y| x.1.cmp(&y.1));
+                            if l.len() < 2 {
+                                return Err("need two snapshots to compare (kb snapshot take <label>)".into());
+                            }
+                            (l[l.len() - 2].2.clone(), l[l.len() - 1].2.clone())
+                        }
+                    };
+                    let (a, b) = (snapshot::load(&a)?, snapshot::load(&b)?);
+                    let (a, b) = if a.unix <= b.unix { (a, b) } else { (b, a) };
+                    let r = snapshot::diff(&a, &b).to_report();
+                    if j {
+                        json(&r)?;
+                    } else {
+                        println!("{:?} ({}) -> {:?} ({})\n", a.label, a.time, b.label, b.time);
+                        print!("{}", r.to_text());
+                    }
+                    Ok(())
+                }
+            }
+        }
+        Cmd::Notes { text } => {
+            if text.is_empty() {
+                let n = kitbag_core::store::notes();
+                if j {
+                    return json(&n);
+                }
+                if n.is_empty() {
+                    println!("No notes for this PC yet.");
+                }
+                for x in n {
+                    println!("{}  {}", x.time, x.text);
+                }
+            } else {
+                let n = kitbag_core::store::add_note(&text.join(" "))?;
+                println!("Saved note for this PC ({}).", n.time);
+            }
+            Ok(())
+        }
+        Cmd::Guide { topic } => {
+            use kitbag_core::help;
+            let q = topic.join(" ");
+            if q.trim().is_empty() {
+                for g in help::GUIDES {
+                    println!("{:<16} {}", g.id, g.title);
+                }
+                return Ok(());
+            }
+            let g = help::find(q.trim()).or_else(|| help::search(&q).into_iter().next());
+            match g {
+                Some(g) => {
+                    print!("{}", help::to_text(g));
+                    Ok(())
+                }
+                None => Err(format!("no guide matches {q:?} (see `kb guide`)")),
+            }
+        }
+        Cmd::Summary { technical } => {
+            let report = kitbag_core::healthreport::run();
+            let now = kitbag_core::timefmt::now_unix();
+            let window = 12 * 3600;
+            let entries = kitbag_core::audit::read_recent(&kitbag_core::audit::audit_file(), 500);
+            let actions = kitbag_core::summary::relevant_actions(&entries, now, window);
+            let notes: Vec<_> = kitbag_core::store::notes().into_iter().filter(|n| n.unix + window >= now).collect();
+            let tech = if technical { report.to_text() } else { String::new() };
+            print!("{}", kitbag_core::summary::build(&report, &actions, &notes, &tech));
+            Ok(())
+        }
         Cmd::Selfcheck => {
             let r = kitbag_core::selfcheck::run();
             if j {
@@ -474,6 +610,47 @@ fn run(cli: Cli) -> Result<(), String> {
 fn fix(cmd: FixCmd, j: bool) -> Result<(), String> {
     use kitbag_core::repair;
     match cmd {
+        FixCmd::Hash { file } => {
+            println!("{}", kitbag_core::scriptrunner::hash_file(&file)?);
+            Ok(())
+        }
+        FixCmd::Scripts => {
+            let (list, err) = kitbag_core::scriptrunner::list();
+            if let Some(e) = err {
+                eprintln!("{e}");
+            }
+            if j {
+                return json(&list.iter().map(|s| serde_json::json!({"id": s.id, "name": s.name, "file": s.file, "admin": s.admin})).collect::<Vec<_>>());
+            }
+            if list.is_empty() {
+                println!("No scripts listed. Put a fixes.json next to kb (see docs/IT-ADMIN.md).");
+            }
+            for s in list {
+                println!("{:<18} {}{}\n{:<18} {}", s.id, s.name, if s.admin { "  [admin]" } else { "" }, "", s.description);
+            }
+            Ok(())
+        }
+        FixCmd::Script { id, yes } => {
+            if !yes {
+                print!("Run approved script '{id}'? Type YES to run it: ");
+                std::io::Write::flush(&mut std::io::stdout()).ok();
+                let mut line = String::new();
+                std::io::stdin().read_line(&mut line).map_err(|e| e.to_string())?;
+                if line.trim() != "YES" {
+                    println!("Cancelled.");
+                    return Ok(());
+                }
+            }
+            let res = kitbag_core::scriptrunner::run(&id)?;
+            if j {
+                return json(&res);
+            }
+            print!("{}", res.output);
+            if !res.ok {
+                std::process::exit(1);
+            }
+            Ok(())
+        }
         FixCmd::List => {
             let all = repair::all();
             if j {

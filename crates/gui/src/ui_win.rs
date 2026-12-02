@@ -203,6 +203,7 @@ impl App {
                 ui.label(theme::muted(r.description));
             });
         }
+        self.ui_scripts_section(ui, read_only);
         match &self.repair_result {
             Some(Err(e)) => error_card(ui, e),
             Some(Ok(res)) => {

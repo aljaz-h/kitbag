@@ -149,13 +149,31 @@ pub fn judge(f: &Facts) -> Vec<Finding> {
         _ => {}
     }
 
+    // Many networks (cloud VMs, hardened offices) drop ping. If web pages load, a silent ping
+    // is not a fault.
+    let web_works = matches!(f.https, Some(Web::Ok(_)));
+    let ping_blocked = |label: &str, s: &PingStats| -> Option<Finding> {
+        (web_works && s.sent > 0 && s.lost == s.sent).then(|| Finding::info(format!("{label}: does not answer ping"), "No reply to ping, but secure web pages load, so ping is most likely blocked on this network. That is not a fault."))
+    };
     if let Some(s) = &f.router {
-        v.push(ping_finding("Router", s, "The problem is between this PC and the router: check the cable, move closer to the Wi-Fi access point, or restart the router."));
+        if let Some(i) = ping_blocked("Router", s) {
+            v.push(i);
+        } else {
+            v.push(ping_finding("Router", s, "The problem is between this PC and the router: check the cable, move closer to the Wi-Fi access point, or restart the router."));
+        }
     }
     if let Some(s) = &f.internet {
-        let router_ok = f.router.as_ref().is_some_and(|r| r.lost < r.sent);
-        let advice = if router_ok { "The router answers but the internet does not: restart the modem and router, then contact the internet provider." } else { "Fix the router connection first." };
-        v.push(ping_finding("Internet (1.1.1.1)", s, advice));
+        if let Some(i) = ping_blocked("Internet (1.1.1.1)", s) {
+            v.push(i);
+        } else {
+            let router_ok = f.router.as_ref().is_some_and(|r| r.lost < r.sent);
+            let advice = if router_ok {
+                "The router answers but the internet does not: restart the modem and router, then contact the internet provider."
+            } else {
+                "Fix the router connection first."
+            };
+            v.push(ping_finding("Internet (1.1.1.1)", s, advice));
+        }
     }
 
     // DNS
@@ -214,7 +232,7 @@ pub fn judge(f: &Facts) -> Vec<Finding> {
 
 // ------------------------------------------------------------------ measuring
 
-const SCRIPT: &str = r#"$ErrorActionPreference='SilentlyContinue'
+pub(crate) const SCRIPT: &str = r#"$ErrorActionPreference='SilentlyContinue'
 $ad=@(Get-NetAdapter|Where-Object{$_.Status -eq 'Up'}|ForEach-Object{$_.Name})
 $cfg=@(Get-NetIPConfiguration|Where-Object{$_.IPv4DefaultGateway}|ForEach-Object{[pscustomobject]@{Ip=[string]($_.IPv4Address|Select-Object -First 1).IPAddress;Gateway=[string]($_.IPv4DefaultGateway|Select-Object -First 1).NextHop;Dns=@($_.DNSServer|Where-Object{$_.AddressFamily -eq 2}|ForEach-Object{$_.ServerAddresses}|Select-Object -Unique)}})
 $apipa=@(Get-NetIPAddress -AddressFamily IPv4|Where-Object{$_.IPAddress -like '169.254.*'}).Count -gt 0
@@ -276,12 +294,22 @@ pub fn report(p: &Progress) -> Result<ToolReport, String> {
 
     if f.config.adapters_up != Some(0) && !f.config.apipa {
         if let Some(gw) = f.config.gateway.clone() {
-            let s = ping_series(&gw, 15, p);
-            series.push(Series { name: "Router".into(), unit: "ms (0 = lost)".into(), values: s.iter().map(|x| x.unwrap_or(0.0) as f32).collect(), max: 0.0 });
+            let s = ping_series(&gw, 10, p);
+            series.push(Series {
+                name: "Router".into(),
+                unit: "ms (0 = lost)".into(),
+                values: s.iter().map(|x| x.unwrap_or(0.0) as f32).collect(),
+                max: 0.0,
+            });
             f.router = Some(ping::stats(&s));
         }
-        let s = ping_series("1.1.1.1", 15, p);
-        series.push(Series { name: "Internet (1.1.1.1)".into(), unit: "ms (0 = lost)".into(), values: s.iter().map(|x| x.unwrap_or(0.0) as f32).collect(), max: 0.0 });
+        let s = ping_series("1.1.1.1", 10, p);
+        series.push(Series {
+            name: "Internet (1.1.1.1)".into(),
+            unit: "ms (0 = lost)".into(),
+            values: s.iter().map(|x| x.unwrap_or(0.0) as f32).collect(),
+            max: 0.0,
+        });
         f.internet = Some(ping::stats(&s));
 
         let mut servers = f.config.dns_servers.clone();
@@ -425,6 +453,24 @@ mod tests {
         let v = judge(&f);
         let i = v.iter().find(|x| x.title == "Internet (1.1.1.1): no answer").unwrap();
         assert!(i.advice.as_deref().unwrap().contains("modem"));
+    }
+
+    #[test]
+    fn silent_ping_with_working_web_is_not_a_fault() {
+        let f = Facts {
+            config: Config {
+                adapters_up: Some(1),
+                gateway: Some("10.0.0.1".into()),
+                ..Default::default()
+            },
+            router: Some(stats(10, 10)),
+            internet: Some(stats(10, 10)),
+            https: Some(Web::Ok(30)),
+            ..Default::default()
+        };
+        let v = judge(&f);
+        assert!(v.iter().all(|x| x.severity != Severity::Bad), "{v:?}");
+        assert!(v.iter().any(|x| x.title.contains("does not answer ping")));
     }
 
     #[test]

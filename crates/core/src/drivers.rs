@@ -87,7 +87,7 @@ pub fn judge(drivers: &[Driver], today: &str) -> Vec<Finding> {
     v
 }
 
-const SCRIPT: &str = r#"$ErrorActionPreference='SilentlyContinue'
+pub(crate) const SCRIPT: &str = r#"$ErrorActionPreference='SilentlyContinue'
 @(Get-CimInstance Win32_PnPSignedDriver|Where-Object{$_.DeviceName}|ForEach-Object{[pscustomobject]@{Device=[string]$_.DeviceName;Class=[string]$_.DeviceClass;Maker=[string]$_.Manufacturer;Version=[string]$_.DriverVersion;Date=$(if($_.DriverDate){$_.DriverDate.ToString('yyyy-MM-dd')}else{''});Signed=[bool]$_.IsSigned}})|ConvertTo-Json -Compress"#;
 
 pub fn report(_p: &Progress) -> Result<ToolReport, String> {

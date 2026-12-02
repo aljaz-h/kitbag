@@ -478,6 +478,26 @@ fn env_path(var: &str) -> Option<PathBuf> {
     std::env::var_os(var).map(PathBuf::from).filter(|p| !p.as_os_str().is_empty())
 }
 
+#[cfg(windows)]
+fn sub_dir(base: &Option<PathBuf>, rel: &str) -> Option<PathBuf> {
+    base.as_ref().map(|b| b.join(rel)).filter(|p| p.is_dir())
+}
+
+/// Sub-folders of `dir` whose name passes `keep` (browser profiles).
+#[cfg(windows)]
+fn profile_dirs(dir: &Path, keep: impl Fn(&str) -> bool) -> Vec<PathBuf> {
+    let Ok(rd) = fs::read_dir(dir) else {
+        return vec![];
+    };
+    let mut v: Vec<PathBuf> = rd
+        .flatten()
+        .filter(|e| e.path().is_dir() && keep(&e.file_name().to_string_lossy()))
+        .map(|e| e.path())
+        .collect();
+    v.sort();
+    v
+}
+
 /// Known safe-to-clear locations. Only folders that exist are returned.
 pub fn cleanup_targets() -> Vec<CleanupTarget> {
     let mut t: Vec<CleanupTarget> = Vec::new();
@@ -493,15 +513,66 @@ pub fn cleanup_targets() -> Vec<CleanupTarget> {
         let windir = env_path("SystemRoot");
         let pdata = env_path("ProgramData");
         let sub = |base: &Option<PathBuf>, rel: &str| base.as_ref().map(|b| b.join(rel));
-        add("user-temp", "User temp files", "Temporary files of the current user (%TEMP%).", vec![Some(std::env::temp_dir())]);
-        add("win-temp", "Windows temp", "System-wide temp folder. Needs administrator rights.", vec![sub(&windir, "Temp")]);
-        add("win-update", "Windows Update download cache", "Already-installed update downloads. Needs administrator rights.", vec![sub(&windir, "SoftwareDistribution\\Download")]);
-        add("crash-dumps", "Crash dumps", "Application and system crash dump files.", vec![sub(&local, "CrashDumps"), sub(&windir, "Minidump")]);
-        add("wer", "Windows Error Reporting", "Queued and archived error reports.", vec![sub(&pdata, "Microsoft\\Windows\\WER")]);
-        add("browser-cache", "Browser caches (Chrome, Edge)", "Cached web content for the default browser profiles. Close the browsers first.", vec![
-            sub(&local, "Google\\Chrome\\User Data\\Default\\Cache\\Cache_Data"),
-            sub(&local, "Microsoft\\Edge\\User Data\\Default\\Cache\\Cache_Data"),
-        ]);
+        add(
+            "user-temp",
+            "User temp files",
+            "Temporary files of the current user (%TEMP%).",
+            vec![Some(std::env::temp_dir())],
+        );
+        add(
+            "win-temp",
+            "Windows temp",
+            "System-wide temp folder. Needs administrator rights.",
+            vec![sub(&windir, "Temp")],
+        );
+        add(
+            "win-update",
+            "Windows Update download cache",
+            "Already-installed update downloads. Needs administrator rights.",
+            vec![sub(&windir, "SoftwareDistribution\\Download")],
+        );
+        add(
+            "crash-dumps",
+            "Crash dumps",
+            "Application and system crash dump files.",
+            vec![sub(&local, "CrashDumps"), sub(&windir, "Minidump")],
+        );
+        add(
+            "wer",
+            "Windows Error Reporting",
+            "Queued and archived error reports.",
+            vec![sub(&pdata, "Microsoft\\Windows\\WER")],
+        );
+        // Every Chrome / Edge profile (Default, Profile 1, ...) and every Firefox profile.
+        let mut browser: Vec<Option<PathBuf>> = Vec::new();
+        for (user_data, sub) in [
+            ("Google\\Chrome\\User Data", "Cache\\Cache_Data"),
+            ("Microsoft\\Edge\\User Data", "Cache\\Cache_Data"),
+        ] {
+            if let Some(base) = sub_dir(&local, user_data) {
+                for profile in profile_dirs(&base, |n| n == "Default" || n.starts_with("Profile "))
+                {
+                    for cache in [sub, "Code Cache", "GPUCache"] {
+                        browser.push(Some(profile.join(cache)));
+                    }
+                }
+            }
+        }
+        if let Some(base) = sub_dir(&local, "Mozilla\\Firefox\\Profiles") {
+            for profile in profile_dirs(&base, |_| true) {
+                browser.push(Some(profile.join("cache2")));
+            }
+        }
+        add("browser-cache", "Browser caches (Chrome, Edge, Firefox)", "Cached web content for every browser profile. Close the browsers first. Saved passwords, bookmarks and history are not touched.", browser);
+        let roaming = env_path("APPDATA");
+        let mut teams: Vec<Option<PathBuf>> =
+            ["Cache", "blob_storage", "GPUCache", "Code Cache", "tmp"]
+                .iter()
+                .map(|c| sub(&roaming, &format!("Microsoft\\Teams\\{c}")))
+                .collect();
+        teams.extend(["Cache", "Code Cache", "GPUCache"].iter().map(|c| sub(&local, &format!("Packages\\MSTeams_8wekyb3d8bbwe\\LocalCache\\Microsoft\\MSTeams\\EBWebView\\Default\\{c}"))));
+        add("teams-cache", "Microsoft Teams cache", "Cached data of the Teams app. Quit Teams first. Fixes a Teams that will not load or shows old content; it signs in again by itself.", teams);
+        add("outlook-temp", "Outlook attachment temp folder", "Copies of attachments opened from Outlook. Close Outlook first. Fixes attachments that will not open.", vec![sub(&local, "Microsoft\\Windows\\INetCache\\Content.Outlook")]);
     }
     #[cfg(not(windows))]
     {

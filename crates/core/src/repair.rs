@@ -30,12 +30,22 @@ pub fn all() -> Vec<Repair> {
         Repair { id: "clear-print-queue", title: "Clear stuck print jobs", description: "Stops the print service, deletes ALL queued print jobs, and starts it again.", needs_admin: true, needs_reboot: false, slow: false },
         Repair { id: "reset-winsock", title: "Reset Winsock", description: "Repairs the network software layer when internet fails on a connected PC (often after malware or VPN removal).", needs_admin: true, needs_reboot: true, slow: false },
         Repair { id: "reset-tcpip", title: "Reset TCP/IP stack", description: "Resets network settings to defaults (static IP and DNS settings on adapters may be cleared).", needs_admin: true, needs_reboot: true, slow: false },
+        Repair { id: "reset-wu", title: "Reset Windows Update components", description: "Stops the update services, renames the update download and signature folders so Windows rebuilds them, and starts the services again. Fixes many stuck or failing updates. Pending downloads start over.", needs_admin: true, needs_reboot: false, slow: false },
+        Repair { id: "restart-adapters", title: "Restart network adapters", description: "Switches every connected network adapter off and on. The connection drops for a few seconds. Try this before a full reset.", needs_admin: true, needs_reboot: false, slow: false },
+        Repair { id: "resync-time", title: "Resynchronise the clock", description: "Starts the Windows Time service and syncs with the time server. A wrong date or time breaks secure websites and sign-in.", needs_admin: true, needs_reboot: false, slow: false },
+        Repair { id: "restart-audio", title: "Restart the audio service", description: "Restarts the Windows audio services. Fixes sound that stopped or crackles after sleep. Sound cuts out for a moment.", needs_admin: true, needs_reboot: false, slow: false },
+        Repair { id: "clear-icon-cache", title: "Rebuild the icon cache", description: "Deletes the saved icon pictures and restarts Windows Explorer, so wrong or blank icons are drawn again. Open folder windows close.", needs_admin: false, needs_reboot: false, slow: false },
+        Repair { id: "update-defender", title: "Update Microsoft Defender signatures", description: "Downloads the latest virus definitions for Microsoft Defender. Needs internet.", needs_admin: true, needs_reboot: false, slow: false },
         Repair { id: "sfc", title: "System File Checker (sfc /scannow)", description: "Scans Windows system files and repairs damaged ones.", needs_admin: true, needs_reboot: false, slow: true },
         Repair { id: "dism", title: "Repair Windows image (DISM)", description: "Repairs the Windows component store. Needs internet. Run this before sfc if sfc cannot fix files.", needs_admin: true, needs_reboot: false, slow: true },
     ]
 }
 
 type Step = (&'static str, &'static [&'static str]);
+
+/// Stops the update services, moves the update caches aside (so Windows rebuilds them), starts
+/// the services again. The old folders are kept as *.old until the next reset.
+const RESET_WU: &str = "$ErrorActionPreference='Continue'; 'wuauserv','cryptsvc','bits','msiserver' | ForEach-Object { Stop-Service $_ -Force -ErrorAction SilentlyContinue }; foreach ($p in (Join-Path $env:SystemRoot 'SoftwareDistribution'), (Join-Path $env:SystemRoot 'System32\\catroot2')) { if (Test-Path \"$p.old\") { Remove-Item \"$p.old\" -Recurse -Force -ErrorAction SilentlyContinue }; if (Test-Path $p) { Rename-Item $p ((Split-Path $p -Leaf) + '.old') -ErrorAction Continue } }; 'cryptsvc','bits','wuauserv','msiserver' | ForEach-Object { Start-Service $_ -ErrorAction SilentlyContinue }; Write-Output 'Update components reset. Restart the PC and check for updates.'";
 
 fn steps(id: &str) -> Option<Vec<Step>> {
     Some(match id {
@@ -49,6 +59,16 @@ fn steps(id: &str) -> Option<Vec<Step>> {
         ],
         "reset-winsock" => vec![("netsh", &["winsock", "reset"])],
         "reset-tcpip" => vec![("netsh", &["int", "ip", "reset"])],
+        "reset-wu" => vec![("powershell", &["-NoProfile", "-NonInteractive", "-Command", RESET_WU])],
+        "restart-adapters" => vec![("powershell", &["-NoProfile", "-NonInteractive", "-Command", "Get-NetAdapter | Where-Object Status -eq 'Up' | Restart-NetAdapter -Confirm:$false; Write-Output 'Adapters restarted.'"])],
+        "resync-time" => vec![("net", &["start", "w32time"]), ("w32tm", &["/resync", "/force"])],
+        "restart-audio" => vec![("powershell", &["-NoProfile", "-NonInteractive", "-Command", "Restart-Service -Name audiosrv -Force; Write-Output 'Audio service restarted.'"])],
+        "clear-icon-cache" => vec![
+            ("powershell", &["-NoProfile", "-NonInteractive", "-Command", "Remove-Item \"$env:LOCALAPPDATA\\IconCache.db\" -Force -ErrorAction SilentlyContinue; Remove-Item \"$env:LOCALAPPDATA\\Microsoft\\Windows\\Explorer\\iconcache_*.db\" -Force -ErrorAction SilentlyContinue; Write-Output 'Icon cache cleared.'"]),
+            ("taskkill", &["/f", "/im", "explorer.exe"]),
+            ("cmd", &["/c", "start", "", "explorer.exe"]),
+        ],
+        "update-defender" => vec![("powershell", &["-NoProfile", "-NonInteractive", "-Command", "Update-MpSignature; Write-Output 'Signatures updated.'"])],
         "sfc" => vec![("sfc", &["/scannow"])],
         "dism" => vec![("DISM", &["/Online", "/Cleanup-Image", "/RestoreHealth"])],
         _ => return None,
