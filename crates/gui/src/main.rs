@@ -413,7 +413,11 @@ impl App {
                     let (dir, mb) = (self.target_path(), self.speed_mb);
                     self.spawn(ctx, "Testing drive speed", move |p| Msg::Speed(disk::speed_test(&dir, mb, p)));
                 }
-                _ => {}
+                _ => {
+                    if let Some(id) = ui_diag::page_tool(page).or(ui_diag::embedded_tool(page)) {
+                        self.start_tool(ctx, id);
+                    }
+                }
             }
         }
     }
