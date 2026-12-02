@@ -48,6 +48,8 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: kitbag-windows-x64.zip
+          body_path: RELEASE_NOTES.md
+          generate_release_notes: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
