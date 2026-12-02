@@ -20,6 +20,7 @@ pub mod smart;
 pub mod startup;
 pub mod subnet;
 pub mod system;
+pub mod temps;
 pub mod trace;
 pub mod wifi;
 pub mod accounts;

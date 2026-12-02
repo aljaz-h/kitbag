@@ -65,6 +65,7 @@ One small file, nothing to install: diagnose slow PCs, flaky networks, failing d
 | | Problem devices and oldest drivers (Windows) | `kb sys devices` |
 | | Printers, status and queued jobs (Windows) | `kb sys printers` |
 | | Scheduled tasks, failing and suspicious ones flagged (Windows) | `kb sys tasks`, `kb sys tasks --all` |
+| | Temperatures: processor, graphics card and drives, live with history. Per-core and AMD/Intel GPU values need LibreHardwareMonitor running (Windows) | `kb sys temps` |
 | | Installed software, and updates via winget (Windows) | `kb sys software`, `kb sys software --updates` |
 | Security | Security health check: antivirus, firewall, BitLocker, updates, activation, Secure Boot, TPM (Windows) | `kb sys security` |
 | | Local accounts and administrators (Windows) | `kb sys accounts` |

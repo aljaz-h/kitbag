@@ -86,6 +86,8 @@ enum SysCmd {
         #[arg(long)]
         all: bool,
     },
+    /// Processor, graphics and drive temperatures
+    Temps,
     /// Security health check: antivirus, firewall, encryption, updates, activation
     Security,
     /// Local user accounts and administrators
@@ -464,6 +466,14 @@ fn sys(cmd: SysCmd, j: bool) -> Result<(), String> {
                 }
                 println!("{} program(s)", v.len());
             }
+            Ok(())
+        }
+        SysCmd::Temps => {
+            let r = kitbag_core::temps::read();
+            if j {
+                return json(&r);
+            }
+            print!("{}", r.to_text());
             Ok(())
         }
         SysCmd::Tasks { all } => {

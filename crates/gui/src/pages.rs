@@ -50,7 +50,7 @@ impl Category {
 
     pub fn pages(self) -> &'static [Page] {
         match self {
-            Category::System => &[Page::SysOverview, Page::SysProcs, Page::SysStartup, Page::SysEvents, Page::SysServices, Page::SysHardware, Page::SysBattery, Page::SysTasks, Page::SysDevices, Page::SysPrinters, Page::SysSoftware],
+            Category::System => &[Page::SysOverview, Page::SysProcs, Page::SysStartup, Page::SysEvents, Page::SysServices, Page::SysHardware, Page::SysBattery, Page::SysTemps, Page::SysTasks, Page::SysDevices, Page::SysPrinters, Page::SysSoftware],
             Category::Network => &[Page::NetDoctor, Page::NetTrace, Page::NetPing, Page::NetDns, Page::NetPublicIp, Page::NetPorts, Page::NetListen, Page::NetWifi, Page::NetLan, Page::NetShares, Page::NetHosts],
             Category::Disk => &[
                 Page::DiskVolumes,
@@ -86,6 +86,7 @@ pub enum Page {
     SysHardware,
     SysBattery,
     SysTasks,
+    SysTemps,
     SysDevices,
     SysPrinters,
     SysSoftware,
@@ -136,6 +137,7 @@ impl Page {
             Page::SysHardware => "Hardware inventory",
             Page::SysBattery => "Battery health",
             Page::SysTasks => "Scheduled tasks",
+            Page::SysTemps => "Temperatures",
             Page::NetLan => "Local network scan",
             Page::NetHosts => "Hosts file",
             Page::Support => "Diagnostics & support",
@@ -204,6 +206,7 @@ impl Page {
             Page::NetHosts => i::LIST_MAGNIFYING_GLASS,
             Page::Support => i::LIFEBUOY,
             Page::SysTasks => i::CALENDAR_CHECK,
+            Page::SysTemps => i::THERMOMETER,
             Page::HealthCheck => i::HEART_STRAIGHT,
             Page::DiskVolumes => i::HARD_DRIVES,
             Page::DiskSmart => i::HEARTBEAT,
@@ -249,6 +252,7 @@ impl Page {
             Page::NetListen => "Which program is listening on which port, and whether it is open to the network.",
             Page::NetWifi => "Signal, channel, speed and crowding from nearby networks, with advice.",
             Page::NetPorts => "Check which TCP ports answer on a host.",
+            Page::SysTemps => "Processor, graphics card and drive temperatures, live, with warnings when something runs hot.",
             Page::SysTasks => "What runs by itself on a schedule, whether it works, and anything that looks odd.",
             Page::NetLan => "Find every device on your local network, with its name and maker.",
             Page::Support => "Crash reports, the log, and what to send when something goes wrong.",
@@ -342,7 +346,7 @@ mod tests {
             assert_eq!(all.iter().filter(|x| *x == p).count(), 1, "{p:?} listed twice");
             assert!(p.category().is_some());
         }
-        assert_eq!(all.len(), 44); // everything except Home
+        assert_eq!(all.len(), 45); // everything except Home
     }
 
     #[test]

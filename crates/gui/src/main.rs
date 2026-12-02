@@ -5,6 +5,7 @@ mod charts;
 mod table;
 mod ui_new;
 mod ui_support;
+mod ui_temps;
 mod pages;
 mod theme;
 mod ui_disk;
@@ -83,6 +84,9 @@ struct App {
     palette_query: String,
     palette_sel: usize,
     prev_crash: Option<ui_support::PrevCrash>,
+    temps: ui_temps::SharedTemps,
+    temps_seen: Arc<std::sync::atomic::AtomicU64>,
+    temps_running: Arc<std::sync::atomic::AtomicBool>,
     page_error: Option<(Page, String)>,
 
     tx: Sender<Msg>,
@@ -220,6 +224,9 @@ impl App {
             palette_query: String::new(),
             palette_sel: 0,
             prev_crash: ui_support::PrevCrash::detect(),
+            temps: Default::default(),
+            temps_seen: Arc::new(std::sync::atomic::AtomicU64::new(0)),
+            temps_running: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             page_error: None,
             tx,
             rx,
@@ -622,6 +629,7 @@ impl eframe::App for App {
                         Page::Report => self.ui_util_report(ui, ctx),
                         Page::HealthCheck => self.ui_health(ui, ctx),
                         Page::SysTasks => self.ui_sys_tasks(ui, ctx),
+                        Page::SysTemps => self.ui_sys_temps(ui, ctx),
                         Page::NetLan => self.ui_net_lan(ui, ctx),
                         Page::NetHosts => self.ui_net_hosts(ui, ctx),
                         Page::Support => self.ui_support(ui, ctx),
