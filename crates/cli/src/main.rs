@@ -78,6 +78,22 @@ enum SysCmd {
     Startup,
     /// Battery wear and health (laptops)
     Battery,
+    /// Security health check: antivirus, firewall, encryption, updates, activation
+    Security,
+    /// Local user accounts and administrators
+    Accounts,
+    /// Devices with driver problems, and the oldest drivers
+    Devices,
+    /// Printers, status and queued jobs
+    Printers,
+    /// Installed programs; with --updates, programs that have newer versions (winget)
+    Software {
+        #[arg(short, long)]
+        updates: bool,
+        /// Only show names containing this text
+        #[arg(short, long)]
+        filter: Option<String>,
+    },
     /// Windows services; by default only problems
     Services {
         /// Show every service
@@ -112,6 +128,12 @@ enum NetCmd {
         /// Give up after this many hops
         #[arg(short, long, default_value_t = 30)]
         max_hops: u32,
+    },
+    /// Ping a host repeatedly and report loss, delay and jitter
+    Ping {
+        host: String,
+        #[arg(short, long, default_value_t = 10)]
+        count: u32,
     },
     /// Wi-Fi signal, channel and advice (Windows)
     Wifi,
@@ -330,6 +352,95 @@ fn fix(cmd: FixCmd, j: bool) -> Result<(), String> {
 
 fn sys(cmd: SysCmd, j: bool) -> Result<(), String> {
     match cmd {
+        SysCmd::Security => {
+            use kitbag_core::security::Status;
+            let r = kitbag_core::security::run()?;
+            if j {
+                return json(&r);
+            }
+            for c in &r {
+                let tag = match c.status {
+                    Status::Good => "OK   ",
+                    Status::Warning => "WARN ",
+                    Status::Bad => "FAIL ",
+                    Status::Unknown => "?    ",
+                };
+                println!("[{tag}] {:<20} {}", c.name, c.detail);
+            }
+            Ok(())
+        }
+        SysCmd::Accounts => {
+            let r = kitbag_core::accounts::list()?;
+            if j {
+                return json(&r);
+            }
+            for a in &r.accounts {
+                println!("{:<24} {}{}  last sign-in: {}", a.name, if a.enabled { "enabled " } else { "disabled" }, if a.is_admin { "  ADMIN" } else { "" }, if a.last_logon.is_empty() { "never".into() } else { a.last_logon.replace('T', " ") });
+                for w in &a.warnings {
+                    println!("      ! {w}");
+                }
+            }
+            for o in &r.other_admins {
+                println!("Also administrator (not a local account): {o}");
+            }
+            Ok(())
+        }
+        SysCmd::Devices => {
+            let r = kitbag_core::devices::scan()?;
+            if j {
+                return json(&r);
+            }
+            if r.problems.is_empty() {
+                println!("No devices report problems.");
+            }
+            for p in &r.problems {
+                println!("{} [{}] code {}: {}", p.name, p.class, p.code, p.explanation);
+            }
+            println!("\nOldest drivers:");
+            for d in &r.oldest_drivers {
+                println!("  {}  {}  {}  {}", d.date, d.device, d.version, d.maker);
+            }
+            Ok(())
+        }
+        SysCmd::Printers => {
+            let v = kitbag_core::printers::list()?;
+            if j {
+                return json(&v);
+            }
+            for p in &v {
+                println!("{}{}  [{}]  {} job(s)  port {}", p.name, if p.is_default { " (default)" } else { "" }, p.status, p.jobs, p.port);
+                if let Some(a) = &p.advice {
+                    println!("      {a}");
+                }
+            }
+            if v.is_empty() {
+                println!("No printers installed.");
+            }
+            Ok(())
+        }
+        SysCmd::Software { updates, filter } => {
+            let f = filter.map(|s| s.to_lowercase());
+            if updates {
+                let v = kitbag_core::software::updates()?;
+                if j {
+                    return json(&v);
+                }
+                for u in &v {
+                    println!("{:<40} {} -> {}  ({})", u.name, u.current, u.available, u.id);
+                }
+                println!("{} update(s) available", v.len());
+            } else {
+                let v: Vec<_> = kitbag_core::software::installed()?.into_iter().filter(|p| f.as_ref().map_or(true, |f| p.name.to_lowercase().contains(f))).collect();
+                if j {
+                    return json(&v);
+                }
+                for p in &v {
+                    println!("{:<48} {:<16} {}", p.name, p.version, p.publisher);
+                }
+                println!("{} program(s)", v.len());
+            }
+            Ok(())
+        }
         SysCmd::Battery => {
             let b = kitbag_core::battery::read()?;
             if j {
@@ -467,6 +578,29 @@ fn network(cmd: NetCmd, j: bool) -> Result<(), String> {
                 println!("{:>2}  {:<40} {}", h.number, h.addr.as_deref().unwrap_or("(no answer)"), rtts.join("  "));
             }
             println!("\n{}", r.summary);
+            Ok(())
+        }
+        NetCmd::Ping { host, count } => {
+            if !kitbag_core::ping::valid_host(&host) {
+                return Err("enter a hostname or IP address".into());
+            }
+            let mut samples = Vec::new();
+            for i in 0..count.clamp(1, 600) {
+                let s = kitbag_core::ping::ping_once(&host, 1500);
+                match s {
+                    Some(ms) => println!("{:>3}: {ms:.0} ms", i + 1),
+                    None => println!("{:>3}: lost", i + 1),
+                }
+                samples.push(s);
+                std::thread::sleep(std::time::Duration::from_millis(700));
+            }
+            let st = kitbag_core::ping::stats(&samples);
+            if j {
+                return json(&st);
+            }
+            println!("\nsent {}, lost {} ({:.0}%)  min/avg/max {}/{}/{} ms  jitter {} ms", st.sent, st.lost, st.loss_percent,
+                st.min_ms.map_or("-".into(), |v| format!("{v:.0}")), st.avg_ms.map_or("-".into(), |v| format!("{v:.0}")), st.max_ms.map_or("-".into(), |v| format!("{v:.0}")), st.jitter_ms.map_or("-".into(), |v| format!("{v:.1}")));
+            println!("{}", st.verdict);
             Ok(())
         }
         NetCmd::Ip => {

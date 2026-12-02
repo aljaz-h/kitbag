@@ -63,6 +63,16 @@ fn clean_serial(s: &str) -> String {
     }
 }
 
+/// Firmware often reports the literal text "None" or "Unknown" for empty fields.
+fn clean(s: String) -> String {
+    let t = s.trim();
+    if t.eq_ignore_ascii_case("none") || t.eq_ignore_ascii_case("unknown") || t.eq_ignore_ascii_case("not specified") {
+        String::new()
+    } else {
+        t.to_string()
+    }
+}
+
 fn list_of(v: &Value, k: &str) -> Vec<Value> {
     match v.get(k) {
         Some(Value::Array(a)) => a.clone(),
@@ -90,7 +100,7 @@ pub fn parse_inventory(json: &str) -> Result<Inventory, String> {
             .collect(),
         memory: list_of(v, "Memory")
             .iter()
-            .map(|m| MemModule { slot: jstr(m, "Slot"), bytes: u(m, "Bytes").unwrap_or(0), mhz: u(m, "Mhz").map(|x| x as u32), maker: jstr(m, "Maker"), part: jstr(m, "Part") })
+            .map(|m| MemModule { slot: jstr(m, "Slot"), bytes: u(m, "Bytes").unwrap_or(0), mhz: u(m, "Mhz").map(|x| x as u32), maker: clean(jstr(m, "Maker")), part: clean(jstr(m, "Part")) })
             .collect(),
         gpus: list_of(v, "Gpu").iter().map(|g| Gpu { name: jstr(g, "Name"), driver: jstr(g, "Driver") }).collect(),
     })
@@ -146,6 +156,14 @@ mod tests {
         assert_eq!(i.memory.len(), 2);
         assert_eq!(i.gpus.len(), 1);
         assert_eq!(i.cpus[0].threads, 8);
+    }
+
+    #[test]
+    fn none_part_numbers_become_empty() {
+        let j = r#"{"Manufacturer":"M","Model":"V","TotalRam":1,"Serial":"S","Memory":[{"Slot":"M1","Bytes":1073741824,"Mhz":null,"Maker":"Microsoft Corporation","Part":"None"}]}"#;
+        let i = parse_inventory(j).unwrap();
+        assert_eq!(i.memory[0].part, "");
+        assert_eq!(i.memory[0].maker, "Microsoft Corporation");
     }
 
     #[test]

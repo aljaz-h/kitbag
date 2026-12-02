@@ -23,7 +23,7 @@ jobs:
         shell: pwsh
         continue-on-error: true
         run: |
-          $cmds = @("sys info","sys startup","sys events --days 3","sys services","sys hardware","sys battery","net wifi","net listen","net shares","disk volumes","disk health","disk smart","net doctor","fix list")
+          $cmds = @("sys info","sys startup","sys events --days 3","sys services","sys hardware","sys battery","net wifi","net listen","net shares","disk volumes","disk health","disk smart","net doctor","sys security","sys accounts","sys devices","sys printers","sys software --filter micro","sys software --updates","net ping 127.0.0.1 --count 4","net ip")
           foreach ($c in $cmds) {
             Write-Host "=============== kb $c"
             & ./target/release/kb.exe $c.Split(" ") 2>&1 | Select-Object -First 25
