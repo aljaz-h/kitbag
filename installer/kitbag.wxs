@@ -32,10 +32,14 @@
         <Component Id="InstalledMarker" Guid="*">
           <File Id="InstalledMarkerFile" Source="$(var.Root)\installer\kitbag.installed" KeyPath="yes" />
         </Component>
-        <Component Id="Docs" Guid="*">
+        <Component Id="DocReadme" Guid="*">
           <File Id="ReadmeFile" Source="$(var.Root)\README.md" KeyPath="yes" />
-          <File Id="LicenseFile" Source="$(var.Root)\LICENSE" />
-          <File Id="ThirdPartyFile" Source="$(var.Root)\THIRD-PARTY-LICENSES.html" />
+        </Component>
+        <Component Id="DocLicense" Guid="*">
+          <File Id="LicenseFile" Source="$(var.Root)\LICENSE" KeyPath="yes" />
+        </Component>
+        <Component Id="DocThirdParty" Guid="*">
+          <File Id="ThirdPartyFile" Source="$(var.Root)\THIRD-PARTY-LICENSES.html" KeyPath="yes" />
         </Component>
         <Directory Id="PolicyFolder" Name="policy">
           <Component Id="PolicyTemplates" Guid="*">
@@ -62,7 +66,9 @@
       <ComponentRef Id="CliExe" />
       <ComponentRef Id="PathEntry" />
       <ComponentRef Id="InstalledMarker" />
-      <ComponentRef Id="Docs" />
+      <ComponentRef Id="DocReadme" />
+      <ComponentRef Id="DocLicense" />
+      <ComponentRef Id="DocThirdParty" />
       <ComponentRef Id="PolicyTemplates" />
       <ComponentRef Id="PolicyLanguage" />
       <ComponentRef Id="StartMenuShortcut" />
