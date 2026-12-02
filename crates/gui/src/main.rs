@@ -281,6 +281,9 @@ impl App {
     /// (page names are the enum names, case-insensitive). `KITBAG_AUTORUN=1` also starts
     /// the page's main scan; handy for shortcuts and screenshots.
     fn apply_launch_options(&mut self, ctx: &egui::Context) {
+        if let Ok(p) = std::env::var("KITBAG_PATH") {
+            self.disk_path = p;
+        }
         let Ok(want) = std::env::var("KITBAG_PAGE") else { return };
         let want = want.to_lowercase();
         let found = std::iter::once(Page::Home)

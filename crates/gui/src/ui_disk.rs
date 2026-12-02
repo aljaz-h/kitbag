@@ -527,11 +527,23 @@ impl App {
     }
 }
 
+/// A proportional bar whose filled length is exactly `frac` of the track (egui's own progress
+/// bar enforces a minimum width, which made small and large folders look alike).
+fn size_bar(ui: &mut egui::Ui, frac: f32) {
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(120.0, 12.0), egui::Sense::hover());
+    let p = ui.painter();
+    p.rect_filled(rect, 3.0, egui::Color32::from_rgb(0x14, 0x16, 0x18));
+    let w = (rect.width() * frac.clamp(0.0, 1.0)).max(if frac > 0.0 { 2.0 } else { 0.0 });
+    if w > 0.0 {
+        p.rect_filled(egui::Rect::from_min_size(rect.min, egui::vec2(w, rect.height())), 3.0, theme::ACCENT);
+    }
+}
+
 /// Folder tree: size bar + percentage of the whole scan, expandable.
 fn tree_ui(ui: &mut egui::Ui, node: &DirNode, total: u64, is_root: bool) {
     let frac = if total > 0 { node.size as f32 / total as f32 } else { 0.0 };
     let header = |ui: &mut egui::Ui| {
-        ui.add(egui::ProgressBar::new(frac).desired_width(90.0).fill(theme::ACCENT));
+        size_bar(ui, frac);
         ui.label(mono(format!("{:>9} {:>5.1}%", human_bytes(node.size), frac * 100.0)));
         ui.label(&node.name);
         if ui.small_button(format!("{}  Open", egui_phosphor::regular::FOLDER_OPEN)).clicked() {

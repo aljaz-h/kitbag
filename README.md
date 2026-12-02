@@ -1,14 +1,48 @@
+<div align="center">
+
 # Kitbag
 
-A portable IT troubleshooting toolkit written in Rust. One shared core library, two frontends:
+**A portable IT troubleshooting toolkit for Windows.**
+One small file, nothing to install: diagnose slow PCs, flaky networks, failing disks and security gaps.
 
-- `kitbag` - desktop GUI (egui/eframe), "Ash" dark theme
-- `kb` - terminal CLI (clap), scriptable with `--json`
+[![build](https://github.com/aljaz-h/kitbag/actions/workflows/build.yml/badge.svg)](https://github.com/aljaz-h/kitbag/actions/workflows/build.yml)
+[![license](https://img.shields.io/badge/license-GPL--3.0--or--later-blue)](LICENSE)
+![platform](https://img.shields.io/badge/platform-Windows-0078D6)
+![rust](https://img.shields.io/badge/built%20with-Rust-b7410e)
 
-## Tools
+[**Download**](https://github.com/aljaz-h/kitbag/releases/latest) | [Tools](#whats-inside) | [Command line](#command-line) | [Build from source](#build-from-source)
 
-The GUI groups everything in a sidebar (only the group you are working in is open, plus a
-search box). The CLI uses the same groups as subcommands.
+<img src="docs/screenshots/space.png" alt="Kitbag space analyzer" width="720">
+
+</div>
+
+## Why Kitbag
+
+- **Portable.** `kitbag.exe` (desktop app) and `kb.exe` (terminal) are single files. Put them on a USB stick, run them on any Windows PC. No installer, no Visual C++ runtime needed.
+- **Explains, not just dumps.** Results come with plain-language verdicts: "Traffic stops after hop 4", "3 sectors remapped: the surface is wearing out", "The PC shut down without a clean shutdown".
+- **Safe by default.** Almost everything is read-only. The few tools that change anything ask first.
+- **Private.** Kitbag never phones home. One tool (public IP lookup) contacts the internet, and only when you click it.
+- **Share what you find.** Save any result as text or a web page, or copy it into a ticket.
+- **Free and open source** under the GPL-3.0.
+
+<div align="center">
+<img src="docs/screenshots/ping.png" alt="Live ping graph" width="440">
+<img src="docs/screenshots/fixit.png" alt="One-click fixes" width="440">
+</div>
+
+## What's inside
+
+| | |
+|---|---|
+| **System** | Overview, top memory and disk users, startup programs, event-log errors explained, services, hardware inventory (serial numbers for warranty), battery health, problem devices and drivers, printers, installed software and available updates |
+| **Network** | Network doctor, traceroute, live ping graph, DNS lookup, public IP and ISP, port scanner, listening ports and the program behind each, Wi-Fi diagnostics, mapped drives |
+| **Disk & Storage** | Volumes and health, SMART details, space analyzer, large and old files, duplicate finder, similar pictures, damaged or mislabeled files, cleanup assistant, empty folders, speed test, read-error scan, long paths, permissions |
+| **Security** | One-page security check (antivirus, firewall, BitLocker, updates, activation, Secure Boot, TPM), local accounts and administrators |
+| **Fix it** | One-click fixes: flush DNS, renew IP, restart Explorer, clear print queue, reset Winsock/TCP-IP, `sfc`, `DISM` (always asks first) |
+| **Utilities** | File hashes (SHA-256, MD5), IPv4 subnet calculator, password generator, ticket report |
+
+<details>
+<summary><b>Every tool with its terminal command</b></summary>
 
 | Group | Tool | CLI |
 |---|---|---|
@@ -54,82 +88,77 @@ search box). The CLI uses the same groups as subcommands.
 | Fix it | One-click fixes: flush DNS, reset Winsock/TCP-IP, restart Explorer, clear print queue, sfc, DISM (Windows, confirms first, most need admin) | `kb fix list`, `kb fix run flush-dns` |
 | Reports | Ticket report (system + volumes + network) | `kb report -o report.txt` |
 
+</details>
+
+The desktop app groups everything in a sidebar (only the group you are working in is open) and has a search box that finds any tool.
+
 ## Download
 
-Every push is built and tested on a real Windows machine by GitHub Actions. Open the
-**Actions** tab, pick the latest run and download the `kitbag-windows-x64` artifact: a zip with
-`kitbag.exe` (GUI) and `kb.exe` (terminal). Pushing a tag such as `v0.1.0` also publishes it
-as a GitHub Release. Nothing needs installing; run as administrator for the full results.
+1. Go to the [latest release](https://github.com/aljaz-h/kitbag/releases/latest) and download `kitbag-windows-x64.zip`.
+2. Unzip it and run `kitbag.exe`. For complete results (BitLocker, event logs, SMART, fixes) right-click it and choose **Run as administrator**.
+
+Windows SmartScreen may warn about an unknown publisher because the program is not code-signed. Choose **More info**, then **Run anyway**.
+
+Every change is built and tested on a real Windows machine by [GitHub Actions](https://github.com/aljaz-h/kitbag/actions); the same zip is available there as a build artifact.
+
+## Command line
+
+`kb` is scriptable and every command accepts `--json`.
+
+```
+kb net doctor                    # is the problem DNS, the router or the internet?
+kb net trace example.com         # where does traffic stop?
+kb sys security                  # security check at a glance
+kb sys hardware                  # model and serial number
+kb disk large C:\ --min-mb 500   # biggest files
+kb disk cleanup                  # dry run; add --apply to delete (asks to confirm)
+kb fix list                      # available one-click fixes
+kb report -o report.txt          # system, volumes and network in one ticket-ready file
+```
 
 ## Saving and sharing results
 
-Every page that shows results has a bar at the bottom: **Save as text**, **Save as web page**
-and **Copy**. Files go in a `kitbag-reports` folder next to the program (so they travel with a
-USB stick), or in Documents if that folder is read-only.
+Every page with results has **Save as text**, **Save as web page** and **Copy** at the bottom. Files go in a `kitbag-reports` folder next to the program (so they travel with a USB stick), or in Documents if that folder is read-only.
 
-## Build (on Windows)
+## Safety and privacy
 
-Install Rust from https://rustup.rs (MSVC toolchain), then:
+- Everything is read-only except the **Cleanup assistant** and the **One-click fixes**, which ask for confirmation first. Cleanup only empties known temp and cache folders, never follows symlinks or junctions, and never touches a drive root.
+- The speed test writes one temporary file in the folder you pick and removes it afterwards.
+- Kitbag never phones home. **Public IP & ISP** (`kb net ip`) asks [ipinfo.io](https://ipinfo.io), so your public address is sent to that service, only when you click it.
 
-```
-cargo build --release -p kitbag-gui
-cargo build --release -p kitbag-cli
-```
+## Known limits
 
-Outputs: `target\release\kitbag.exe` (GUI) and `target\release\kb.exe` (CLI).
-Each is a single file you can copy to a USB stick. `.cargo/config.toml` enables `+crt-static`
-so the .exe does not need the Visual C++ Redistributable.
+- Most system, security and network tools use Windows features (PowerShell, `netsh`, `winget`) and say so on other systems. They are tested on a GitHub Windows machine on every change, but that machine has no battery, Wi-Fi or physical disks, so **battery, Wi-Fi and the one-click fixes have not been exercised on real hardware yet**. Please report anything that looks wrong.
+- Wi-Fi diagnostics read Windows' English labels.
+- Folders Windows won't let you open are skipped (the count is shown); run as administrator to include more.
+- "SMART details" needs `smartctl` from [smartmontools](https://www.smartmontools.org) (GPL). Kitbag does not ship it: install it, or put `smartctl.exe` next to `kitbag.exe` or in a `tools` folder beside it.
+- The speed test's read numbers can be inflated by the OS cache. The read-error scan finds unreadable or slow *files*; it is not a raw sector scan.
+- The desktop app uses OpenGL; on machines without it (some VMs, remote sessions) it may not start.
+- Unsigned programs that inspect the network are sometimes flagged by antivirus.
 
-Run the tests: `cargo test --workspace`
+## Build from source
 
-## Safety notes
-
-- **Privacy:** Kitbag never phones home. The only tool that contacts the internet is "Public IP & ISP" (`kb net ip`), and only when you click it; it sends your public address to ipinfo.io like any website would.
-- Everything is read-only except the Cleanup assistant and the confirmed One-click fixes. It only empties known temp/cache
-  folders, never follows symlinks/junctions, never touches a drive root, and always asks
-  for confirmation (GUI dialog, or `--apply` plus typing YES in the CLI).
-- Duplicate finder, similar pictures, damaged-file check, empty folders, large files and the read-error scan never modify anything.
-- The speed test writes one temp file in the folder you pick and removes it afterwards.
-
-## Limits you should know about
-
-- **Drive health, mapped drives and permissions run Windows tools** (PowerShell storage
-  cmdlets, `net use`, `icacls`). They are written but were not run on Windows during
-  development. Temperature/wear/hours can show n/a without administrator rights.
-- **Folders you can't open are skipped** (for example System Volume Information), so a scan of
-  a whole drive can total less than the drive's used space. The count of skipped folders is
-  shown; running as administrator includes more of them.
-- If you press Cancel, results are whatever was found so far (the status bar says so).
-- The read-error scan finds unreadable or slow *files*; it is not a raw sector scan.
-- "Drive health" is Windows' own health summary plus a few counters (temperature, wear,
-  hours, error totals). For real SMART data use "SMART details", which runs `smartctl`
-  (smartmontools, GPL). Kitbag does not ship it: install smartmontools or put `smartctl.exe`
-  next to `kitbag.exe` (or in a `tools` folder beside it), and run as administrator.
-- Mapped drives shows the raw output of `net use`; it does not test each share.
-- **CLI commands are now grouped**: `kb doctor` became `kb net doctor`, `kb sys` became
-  `kb sys info`, `kb hash` became `kb util hash`, and so on.
-- Speed-test read numbers can be inflated by the OS cache.
-- Not included yet: locked-file finder, secure free-space wipe, SMART attribute table.
-- The GUI uses OpenGL (`glow`). On machines with no GPU/OpenGL (some VMs, RDP sessions) it
-  may fail to start. Fallback: eframe's `wgpu` backend.
-- Unsigned, network-scanning binaries are sometimes flagged by antivirus. Code signing helps.
-
-## Handy
-
-- `KITBAG_PAGE=diskspace kitbag` opens straight to a tool (names = page names in
-  `crates/gui/src/pages.rs`, case-insensitive). Add `KITBAG_AUTORUN=1` to also start its scan.
-
-## Layout
+Install Rust from <https://rustup.rs> (MSVC toolchain), then:
 
 ```
-crates/core   all tool logic + tests (no UI code)
+cargo build --release --workspace
+cargo test --workspace
+```
+
+Outputs `target\release\kitbag.exe` and `target\release\kb.exe`. `.cargo/config.toml` links the C runtime statically so the files run anywhere.
+
+Tip: `KITBAG_PAGE=diskspace KITBAG_PATH=C:\Users kitbag` opens straight to a tool (page names are in `crates/gui/src/pages.rs`); add `KITBAG_AUTORUN=1` to start its scan.
+
+## Project layout
+
+```
+crates/core   all tool logic and tests (no UI code)
 crates/cli    `kb` terminal app
 crates/gui    `kitbag` desktop app (pages.rs = navigation, theme.rs = Ash colors, ui_*.rs = pages)
 ```
 
-Adding a tool: write a function in `core` (with a test), add a `Page` variant in `pages.rs`,
-a `ui_*` function, and a CLI subcommand.
+Adding a tool: write a function in `core` with a test, add a `Page` variant in `pages.rs`, a `ui_*` function and a CLI subcommand.
 
 ## License
 
-Kitbag is free software, released under the GNU General Public License v3.0 or later (see [LICENSE](LICENSE)). You may use, modify and redistribute it, provided derivative works are released under the same license.
+GPL-3.0-or-later. See [LICENSE](LICENSE). You may use, modify and redistribute Kitbag; derivative works must be released under the same license.
