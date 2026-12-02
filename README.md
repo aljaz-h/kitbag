@@ -94,3 +94,7 @@ crates/gui    `kitbag` desktop app (pages.rs = navigation, theme.rs = Ash colors
 
 Adding a tool: write a function in `core` (with a test), add a `Page` variant in `pages.rs`,
 a `ui_*` function, and a CLI subcommand.
+
+## License
+
+Kitbag is free software, released under the GNU General Public License v3.0 or later (see [LICENSE](LICENSE)). You may use, modify and redistribute it, provided derivative works are released under the same license.
