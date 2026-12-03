@@ -195,6 +195,7 @@ jobs:
             if (-not (Test-Path "$dir\$f")) { throw "the installer did not install $f" }
           }
           if ([Environment]::GetEnvironmentVariable('Path', 'Machine') -notlike '*Kitbag*') { throw "kb was not added to PATH" }
+          if ($env:SMARTCTL -eq '1') { foreach ($f in 'tools\smartctl.exe', 'tools\smartmontools-COPYING.txt', 'tools\SMARTMONTOOLS-README.txt') { if (-not (Test-Path "$dir\$f")) { throw "the installer did not install $f" } } }
           & "$dir\kb.exe" --version
           # Installed mode: data must go to the user profile, never beside the program.
           & "$dir\kb.exe" --test-crash 2>$null

@@ -51,7 +51,9 @@
           </Component>
           <Component Id="SmartctlDocs" Guid="*">
             <File Id="SmartctlCopying" Source="$(var.Tools)\smartmontools-COPYING.txt" KeyPath="yes" />
-            <File Id="SmartctlReadme" Source="$(var.Tools)\SMARTMONTOOLS-README.txt" />
+          </Component>
+          <Component Id="SmartctlReadmeC" Guid="*">
+            <File Id="SmartctlReadme" Source="$(var.Tools)\SMARTMONTOOLS-README.txt" KeyPath="yes" />
           </Component>
         </Directory>
         <?endif?>
@@ -89,6 +91,7 @@
       <ComponentRef Id="SmartctlExe" />
       <ComponentRef Id="SmartctlDb" />
       <ComponentRef Id="SmartctlDocs" />
+      <ComponentRef Id="SmartctlReadmeC" />
       <?endif?>
       <ComponentRef Id="StartMenuShortcut" />
     </Feature>
