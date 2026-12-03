@@ -24,3 +24,7 @@ update-test = []
 [dev-dependencies]
 minisign = "0.10.0"
 tempfile = "3"
+
+[[test]]
+name = "selfupdate_e2e"
+required-features = ["update-test"]

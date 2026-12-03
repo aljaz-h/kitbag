@@ -10,7 +10,10 @@
 //!   copies (MSI) are updated by running the verified installer (`msi`).
 
 pub mod apply;
+pub mod download;
 pub mod extract;
+pub mod flow;
+pub mod msi;
 pub mod verify;
 
 use crate::{platform, policy};

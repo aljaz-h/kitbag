@@ -136,6 +136,19 @@ pub fn find_kb_name(app: &Path) -> Option<String> {
     found.pop()
 }
 
+/// The existing window program in `app`: `kitbag.exe`, or the old versioned `kitbag-<ver>.exe`.
+/// Used when `kb` does the update and cannot know what the user may have renamed.
+pub fn find_gui_name(app: &Path) -> String {
+    if app.join("kitbag.exe").exists() {
+        return "kitbag.exe".into();
+    }
+    let mut found: Vec<String> = std::fs::read_dir(app)
+        .map(|rd| rd.flatten().filter_map(|e| e.file_name().into_string().ok()).filter(|n| n.starts_with("kitbag-") && n.to_ascii_lowercase().ends_with(".exe")).collect())
+        .unwrap_or_default();
+    found.sort();
+    found.pop().unwrap_or_else(|| "kitbag.exe".into())
+}
+
 /// Work out where each unpacked file goes. A renamed program keeps its name; files that must not
 /// be overwritten are dropped from the plan.
 pub fn plan(app: &Path, current_exe_name: &str, files: &[Extracted]) -> Result<Vec<Item>, String> {

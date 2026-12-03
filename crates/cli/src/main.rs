@@ -95,8 +95,16 @@ enum Cmd {
     },
     /// Can Kitbag do its job here? Administrator rights, PowerShell, folders, proxy, policy
     Selfcheck,
-    /// Look for a newer version (reads one small file; never downloads or installs anything)
-    Update,
+    /// Look for a newer version. With --install: download, verify the signature and install it
+    Update {
+        /// Download, verify and install the newer version (portable copies are replaced in place;
+        /// installed copies run the verified installer and ask Windows for administrator rights)
+        #[arg(long)]
+        install: bool,
+        /// Undo an update that did not finish or did not start (puts the previous files back)
+        #[arg(long)]
+        recover: bool,
+    },
     /// The audit log of changes made with Kitbag
     Audit {
         #[command(subcommand)]
@@ -357,7 +365,18 @@ fn main() -> ExitCode {
     if std::env::args().any(|a| a == "--test-crash") {
         panic!("test crash requested with --test-crash");
     }
+    // Elevated helper that runs a verified installer (started by `kb update --install`).
+    let args: Vec<String> = std::env::args().collect();
+    if let Some(h) = kitbag_core::selfupdate::msi::parse_helper_args(&args) {
+        return if kitbag_core::selfupdate::msi::run_helper(&h, env!("CARGO_PKG_VERSION")) == 0 { ExitCode::SUCCESS } else { ExitCode::FAILURE };
+    }
     let cli = Cli::parse();
+    // Finish or undo an update that was interrupted (and tidy up after a finished one).
+    if !matches!(cli.cmd, Cmd::Update { recover: true, .. }) {
+        if let Some(m) = kitbag_core::selfupdate::flow::startup(env!("CARGO_PKG_VERSION"), false) {
+            eprintln!("{m}");
+        }
+    }
     match run(cli) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
@@ -537,21 +556,47 @@ fn run(cli: Cli) -> Result<(), String> {
             print!("{}", kitbag_core::selfcheck::to_text(&r));
             Ok(())
         }
-        Cmd::Update => {
+        Cmd::Update { install, recover } => {
+            use kitbag_core::selfupdate::{self, apply, download::Progress, flow, InstallKind};
+            let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+            let app = apply::app_dir_for(&exe).ok_or("could not find the program folder")?;
+            if recover {
+                println!("{}", flow::manual_recover(&app)?);
+                return Ok(());
+            }
             let s = kitbag_core::update::check(env!("CARGO_PKG_VERSION"))?;
             println!("{}", kitbag_core::update::summarise(&s));
             if let kitbag_core::update::Status::Available(i) = &s {
                 if !i.page.is_empty() {
                     println!("Release page: {}", i.page);
                 }
-                if !i.url.is_empty() {
-                    println!("Download:     {}", i.url);
-                }
-                if !i.sha256.is_empty() {
-                    println!("SHA-256:      {}", i.sha256);
-                }
                 if !i.notes.is_empty() {
                     println!("\n{}", i.notes);
+                }
+                if install {
+                    selfupdate::allowed()?;
+                    let key = selfupdate::verify::builtin_key()?;
+                    let kind = selfupdate::install_kind();
+                    let progress = Progress::new();
+                    eprintln!("Downloading version {} ...", i.version);
+                    let v = flow::download_verified(i, kind, env!("CARGO_PKG_VERSION"), &key, &progress)?;
+                    println!("Downloaded and verified {} (signature, size and SHA-256 are correct).", v.asset);
+                    match kind {
+                        InstallKind::Portable => {
+                            let gui = apply::find_gui_name(&app);
+                            flow::install_portable(&app, &gui, &v, env!("CARGO_PKG_VERSION"), apply::Hooks::default()).map_err(|e| e.to_string())?;
+                            println!("Installed version {}. The old files are kept in {} until the new version has started once.", v.version, apply::stage_dir(&app).join("backup").display());
+                            println!("If something is wrong, run: kb update --recover");
+                        }
+                        InstallKind::Msi => {
+                            let (msi, sig) = selfupdate::msi::prepare(&v)?;
+                            selfupdate::msi::launch_elevated(&msi, &sig, &v.version)?;
+                            println!("The installer was started with administrator rights. Close any open Kitbag windows; this program ends now.");
+                        }
+                    }
+                } else if !i.url.is_empty() {
+                    println!("Download:     {}", i.url);
+                    println!("To install it from here: kb update --install");
                 }
             }
             Ok(())

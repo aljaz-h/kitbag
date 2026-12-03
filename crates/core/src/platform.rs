@@ -376,6 +376,13 @@ mod winreg {
 /// Start this program again with administrator rights (shows the Windows UAC prompt).
 /// `Ok` means the new copy was started; the caller should then close this one.
 pub fn restart_elevated() -> Result<(), String> {
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    run_elevated(&exe, "")
+}
+
+/// Start `exe` with `args` (one command-line string) as administrator. Windows shows its own
+/// UAC prompt; `Ok` only means the prompt was accepted and the program was started.
+pub fn run_elevated(exe: &Path, args: &str) -> Result<(), String> {
     #[cfg(windows)]
     {
         use std::ffi::c_void;
@@ -383,11 +390,12 @@ pub fn restart_elevated() -> Result<(), String> {
         extern "system" {
             fn ShellExecuteW(hwnd: *mut c_void, verb: *const u16, file: *const u16, params: *const u16, dir: *const u16, show: i32) -> isize;
         }
-        let exe = std::env::current_exe().map_err(|e| e.to_string())?;
         let wide = |s: &str| -> Vec<u16> { s.encode_utf16().chain(std::iter::once(0)).collect() };
         let verb = wide("runas");
         let file = wide(&exe.display().to_string());
-        let r = unsafe { ShellExecuteW(std::ptr::null_mut(), verb.as_ptr(), file.as_ptr(), std::ptr::null(), std::ptr::null(), 1) };
+        let params = wide(args);
+        let p = if args.is_empty() { std::ptr::null() } else { params.as_ptr() };
+        let r = unsafe { ShellExecuteW(std::ptr::null_mut(), verb.as_ptr(), file.as_ptr(), p, std::ptr::null(), 1) };
         if r > 32 {
             Ok(())
         } else {
@@ -396,6 +404,23 @@ pub fn restart_elevated() -> Result<(), String> {
     }
     #[cfg(not(windows))]
     {
+        let _ = (exe, args);
         Err("Restarting with administrator rights is only available on Windows.".into())
     }
+}
+
+/// A simple Windows message box (for the helper that runs without a window of its own).
+pub fn message_box(title: &str, text: &str) {
+    #[cfg(windows)]
+    {
+        use std::ffi::c_void;
+        #[link(name = "user32")]
+        extern "system" {
+            fn MessageBoxW(hwnd: *mut c_void, text: *const u16, caption: *const u16, kind: u32) -> i32;
+        }
+        let wide = |s: &str| -> Vec<u16> { s.encode_utf16().chain(std::iter::once(0)).collect() };
+        unsafe { MessageBoxW(std::ptr::null_mut(), wide(text).as_ptr(), wide(title).as_ptr(), 0x40) };
+    }
+    #[cfg(not(windows))]
+    eprintln!("{title}: {text}");
 }
