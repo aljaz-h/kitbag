@@ -15,7 +15,7 @@ winresource = "0.1"
 kitbag-core = { path = "../core" }
 eframe = "0.30"
 serde_json.workspace = true
-egui-phosphor = "0.8"
+egui-phosphor = "0.14"
 
 [features]
 # Test builds only (local update server, fake update card). Never enabled in releases.
