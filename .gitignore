@@ -5,3 +5,4 @@ dist/
 *.msi
 latest.json
 SHA256SUMS.txt
+target-ut/

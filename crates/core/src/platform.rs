@@ -411,6 +411,11 @@ pub fn run_elevated(exe: &Path, args: &str) -> Result<(), String> {
 
 /// A simple Windows message box (for the helper that runs without a window of its own).
 pub fn message_box(title: &str, text: &str) {
+    // Unattended runs (CI, scripts) can ask for the text on stderr instead of a dialog.
+    if std::env::var_os("KITBAG_NO_DIALOG").is_some() {
+        eprintln!("{title}: {text}");
+        return;
+    }
     #[cfg(windows)]
     {
         use std::ffi::c_void;

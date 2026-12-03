@@ -309,9 +309,15 @@ pub fn apply(app: &Path, from: &str, to: &str, items: &[Item], hooks: Hooks) -> 
     save(app, &journal).map_err(|e| ApplyError::Failed(format!("could not write the update journal: {e}")))?;
 
     let mut op = 0usize;
+    // Test hook: `usize::MAX` means "at the very last operation" (the new program being moved in).
+    let total_ops: usize = journal.entries.iter().map(|e| if e.existed { 2 } else { 1 }).sum();
+    let kill_at = match hooks.kill_at {
+        Some(usize::MAX) => Some(total_ops),
+        other => other,
+    };
     let step = |op: &mut usize| -> io::Result<()> {
         *op += 1;
-        if hooks.kill_at == Some(*op) {
+        if kill_at == Some(*op) {
             return Err(io::Error::new(io::ErrorKind::Interrupted, "KILLED"));
         }
         if hooks.fail_at == Some(*op) {
@@ -705,6 +711,7 @@ mod tests {
         assert!(plan(d.path(), "kitbag.exe", &[]).is_err());
     }
 
+    #[cfg(unix)]
     #[test]
     fn other_programs_in_the_folder_are_found() {
         let d = tempfile::tempdir().unwrap();
@@ -723,6 +730,7 @@ mod tests {
         assert!(describe_running(d.path(), &found)[0].contains("sleeper"));
     }
 
+    #[cfg(unix)]
     fn which_sleep() -> PathBuf {
         for c in ["/bin/sleep", "/usr/bin/sleep"] {
             if Path::new(c).exists() {

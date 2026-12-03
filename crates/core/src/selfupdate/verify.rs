@@ -16,6 +16,11 @@ pub const KEY_FILE: &str = include_str!("../../update-key.pub");
 
 /// The built-in key, or why there is none (a build made before the key was set up).
 pub fn builtin_key() -> Result<PublicKey, String> {
+    // Test builds only: end-to-end tests sign with a throw-away key and hand it over here.
+    #[cfg(feature = "update-test")]
+    if let Ok(text) = std::env::var("KITBAG_UPDATE_TEST_KEY") {
+        return key_from(&text);
+    }
     key_from(KEY_FILE)
 }
 

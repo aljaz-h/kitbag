@@ -22,7 +22,9 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - name: Test
-        run: cargo test --workspace --locked
+        run: |
+          cargo test --workspace --locked
+          cargo test -p kitbag-core --features update-test --locked
       - name: Build release
         run: cargo build --release --workspace --locked
       - name: Check the embedded version information and manifest
@@ -159,6 +161,14 @@ jobs:
           Write-Host $out
           Need (($out -notmatch 'kitbag-script-ran') -and ($out -notmatch 'tampered')) "an edited script is refused and does not run"
           Need ((& $kt audit show) -match 'script') "script runs are in the audit log"
+      - name: Update tests (signed update from an older build, bad downloads, rollback, recovery)
+        shell: pwsh
+        run: |
+          cargo build --target-dir target-ut -p kitbag-cli --features update-test
+          if ($LASTEXITCODE -ne 0) { throw "update-test build failed" }
+          cargo build --target-dir target-ut -p kitbag-sign
+          if ($LASTEXITCODE -ne 0) { throw "signer build failed" }
+          ./scripts/test-update.ps1 -Kb target-ut/debug/kb.exe -Signer target-ut/debug/kitbag-sign.exe
       - name: Fetch smartctl (smartmontools, GPL-2.0-or-later; only bundled when its hash matches the pin)
         shell: pwsh
         run: |
@@ -206,19 +216,31 @@ jobs:
           if ($p.ExitCode -notin 0, 3010) { Get-Content msi-uninstall.log -Tail 80; throw "uninstall failed with $($p.ExitCode)" }
           if (Test-Path "$dir\kb.exe") { throw "uninstall left kb.exe behind" }
           Write-Host "Installer OK: $msi"
+      - name: Installer upgrade test (older MSI to newer, signed installer helper)
+        shell: pwsh
+        run: |
+          $cargo = [regex]::Match((Get-Content Cargo.toml -Raw), 'version\s*=\s*"([^"]+)"').Groups[1].Value
+          $ver = if ($env:GITHUB_REF -like 'refs/tags/v*') { $env:GITHUB_REF_NAME.TrimStart('v') } else { $cargo }
+          if ($ver -notmatch '^\d+\.\d+\.\d+$') { Write-Host "::warning::no MSI for version $ver"; exit 0 }
+          $tools = if ($env:SMARTCTL -eq '1') { @('-Tools', 'tools-bundle') } else { @() }
+          ./scripts/test-msi-upgrade.ps1 -Kb target-ut/debug/kb.exe -Signer target-ut/debug/kitbag-sign.exe -Version $ver @tools
       - name: Package
         shell: pwsh
+        env:
+          MINISIGN_KEY: ${{ secrets.MINISIGN_KEY }}
+          MINISIGN_PASSWORD: ${{ secrets.MINISIGN_PASSWORD }}
         run: |
           # Version comes from the tag (v0.2.0 -> 0.2.0) on release builds, else from Cargo.toml.
           $cargo = [regex]::Match((Get-Content Cargo.toml -Raw), 'version\s*=\s*"([^"]+)"').Groups[1].Value
           if ($env:GITHUB_REF -like 'refs/tags/v*') {
             $ver = $env:GITHUB_REF_NAME.TrimStart('v')
-            if ($ver -ne $cargo) { Write-Host "::warning::Tag is v$ver but Cargo.toml says $cargo, so the program will report $cargo." }
+            if ($ver -ne $cargo) { throw "The tag is v$ver but Cargo.toml says $cargo. The program would report the wrong version, so no release is built." }
           } else { $ver = $cargo }
           Write-Host "Packaging version $ver"
           New-Item -ItemType Directory -Force dist | Out-Null
-          Copy-Item target/release/kitbag.exe "dist/kitbag-$ver.exe"
-          Copy-Item target/release/kb.exe "dist/kb-$ver.exe"
+          # Stable file names (the in-app updater relies on them; a user's own renamed copy keeps its name).
+          Copy-Item target/release/kitbag.exe dist/kitbag.exe
+          Copy-Item target/release/kb.exe dist/kb.exe
           Copy-Item README.md, LICENSE, THIRD-PARTY-LICENSES.html dist/
           Copy-Item docs/IT-ADMIN.md dist/
           Copy-Item policy dist/policy -Recurse
@@ -229,9 +251,28 @@ jobs:
           if (Test-Path "dist/$msi") { Copy-Item "dist/$msi" $msi; Remove-Item "dist/$msi" }
           $zip = "kitbag-$ver-windows-x64.zip"
           Compress-Archive -Path dist/* -DestinationPath $zip -Force
+          # Sign with the release key (minisign format). The signature names the version and the file,
+          # so an old signed build cannot be offered as a newer one. The app installs nothing unsigned.
+          $signer = (Resolve-Path target-ut/debug/kitbag-sign.exe).Path
+          $keyConfigured = (Get-Content crates/core/update-key.pub -Raw).Trim() -ne 'UNSET'
+          $signed = $false
+          if ($env:MINISIGN_KEY) {
+            foreach ($f in @($zip, $msi) | Where-Object { Test-Path $_ }) {
+              & $signer sign $f $ver (Split-Path $f -Leaf)
+              if ($LASTEXITCODE -ne 0) { throw "signing $f failed" }
+              if ($keyConfigured) {
+                & $signer verify $f crates/core/update-key.pub $ver (Split-Path $f -Leaf)
+                if ($LASTEXITCODE -ne 0) { throw "$f was signed with a key that does not match crates/core/update-key.pub" }
+              }
+            }
+            $signed = $true
+          } elseif ($keyConfigured -and $env:GITHUB_EVENT_NAME -ne 'pull_request') {
+            throw "crates/core/update-key.pub is set but the MINISIGN_KEY secret is missing, so the release cannot be signed."
+          } else { Write-Host "::warning::Not signed (no MINISIGN_KEY secret). This release cannot be installed by the in-app updater." }
           $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
           $sums = @("$hash  $zip")
           if (Test-Path $msi) { $sums += "$((Get-FileHash $msi -Algorithm SHA256).Hash.ToLower())  $msi" }
+          if ($signed) { foreach ($f in @($zip, $msi) | Where-Object { Test-Path $_ }) { $sums += "$((Get-FileHash "$f.minisig" -Algorithm SHA256).Hash.ToLower())  $f.minisig" } }
           $sums | Out-File -FilePath SHA256SUMS.txt -Encoding ascii
           $notes = (Get-Content RELEASE_NOTES.md -Raw)
           if ($notes.Length -gt 1500) { $notes = $notes.Substring(0, 1500) }
@@ -240,6 +281,9 @@ jobs:
             page      = "https://github.com/$env:GITHUB_REPOSITORY/releases/tag/v$ver"
             url       = "https://github.com/$env:GITHUB_REPOSITORY/releases/download/v$ver/$zip"
             sha256    = $hash
+            size      = (Get-Item $zip).Length
+            msi_sha256 = $(if (Test-Path $msi) { (Get-FileHash $msi -Algorithm SHA256).Hash.ToLower() } else { '' })
+            msi_size  = $(if (Test-Path $msi) { (Get-Item $msi).Length } else { 0 })
             notes     = $notes
             published = (Get-Date -Format 'yyyy-MM-dd')
           } | ConvertTo-Json | Set-Content latest.json -Encoding utf8
@@ -273,6 +317,7 @@ jobs:
           files: |
             ${{ env.ZIP_NAME }}
             kitbag-*-x64.msi
+            kitbag-*.minisig
             kitbag-*-sbom.cdx.json
             SHA256SUMS.txt
             latest.json
@@ -288,4 +333,6 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      - run: cargo test --workspace --locked
+      - run: |
+          cargo test --workspace --locked
+          cargo test -p kitbag-core --features update-test --locked

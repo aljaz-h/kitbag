@@ -1,0 +1,10 @@
+[package]
+name = "kitbag-sign"
+description = "Release signing helper used by CI. Not shipped to users."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+minisign = "0.10.0"

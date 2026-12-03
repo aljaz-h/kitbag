@@ -1878,6 +1878,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "kitbag-sign"
+version = "0.5.2"
+dependencies = [
+ "minisign",
+]
+
+[[package]]
 name = "libc"
 version = "0.2.191"
 source = "registry+https://github.com/rust-lang/crates.io-index"

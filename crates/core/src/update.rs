@@ -109,6 +109,10 @@ pub fn judge(current: &str, info: Info) -> Status {
 }
 
 pub fn feed_url() -> String {
+    #[cfg(feature = "update-test")]
+    if let Ok(base) = std::env::var("KITBAG_UPDATE_TEST_BASE") {
+        return format!("{}/latest.json", base.trim_end_matches('/'));
+    }
     policy::current().text(policy::UPDATE_URL).unwrap_or_else(|| DEFAULT_FEED.to_string())
 }
 
@@ -118,7 +122,11 @@ pub fn check(current: &str) -> Result<Status, String> {
         return Err("Blocked: the update check is turned off by your organisation.".into());
     }
     let url = feed_url();
-    if !https_only(&url) {
+    #[cfg(feature = "update-test")]
+    let test_feed = std::env::var("KITBAG_UPDATE_TEST_BASE").is_ok();
+    #[cfg(not(feature = "update-test"))]
+    let test_feed = false;
+    if !https_only(&url) && !test_feed {
         return Err("The update address in policy must start with https://".into());
     }
     let result = http::get_text(&url, Duration::from_secs(10))

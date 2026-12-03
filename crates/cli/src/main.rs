@@ -391,6 +391,17 @@ fn json<T: serde::Serialize>(v: &T) -> Result<(), String> {
     Ok(())
 }
 
+/// Failure injection for the update tests (only exists in `update-test` builds).
+#[cfg(feature = "update-test")]
+fn test_hooks() -> kitbag_core::selfupdate::apply::Hooks {
+    let n = |k: &str| std::env::var(k).ok().and_then(|v| if v == "last" { Some(usize::MAX) } else { v.parse::<usize>().ok() });
+    kitbag_core::selfupdate::apply::Hooks { fail_at: n("KITBAG_UPDATE_TEST_FAIL_AT"), kill_at: n("KITBAG_UPDATE_TEST_KILL_AT") }
+}
+#[cfg(not(feature = "update-test"))]
+fn test_hooks() -> kitbag_core::selfupdate::apply::Hooks {
+    kitbag_core::selfupdate::apply::Hooks::default()
+}
+
 fn run(cli: Cli) -> Result<(), String> {
     let j = cli.json;
     match cli.cmd {
@@ -584,7 +595,7 @@ fn run(cli: Cli) -> Result<(), String> {
                     match kind {
                         InstallKind::Portable => {
                             let gui = apply::find_gui_name(&app);
-                            flow::install_portable(&app, &gui, &v, env!("CARGO_PKG_VERSION"), apply::Hooks::default()).map_err(|e| e.to_string())?;
+                            flow::install_portable(&app, &gui, &v, env!("CARGO_PKG_VERSION"), test_hooks()).map_err(|e| e.to_string())?;
                             println!("Installed version {}. The old files are kept in {} until the new version has started once.", v.version, apply::stage_dir(&app).join("backup").display());
                             println!("If something is wrong, run: kb update --recover");
                         }
