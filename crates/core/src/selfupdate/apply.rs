@@ -721,7 +721,7 @@ mod tests {
         let target = d.path().join("tools").join("sleeper");
         fs::create_dir_all(target.parent().unwrap()).unwrap();
         fs::copy(&sleep, &target).unwrap();
-        let mut child = std::process::Command::new(&target).arg("5").spawn().unwrap();
+        let mut child = std::process::Command::new(&target).args(["-c", "sleep 5; true"]).spawn().unwrap();
         let mut found = Vec::new();
         for _ in 0..50 {
             std::thread::sleep(Duration::from_millis(100));
@@ -738,12 +738,14 @@ mod tests {
 
     #[cfg(unix)]
     fn which_sleep() -> PathBuf {
-        for c in ["/bin/sleep", "/usr/bin/sleep"] {
+        // A shell is used because some distributions ship `sleep` as a multi-call binary that
+        // does nothing when copied under another name.
+        for c in ["/bin/sh", "/usr/bin/sh"] {
             if Path::new(c).exists() {
                 return c.into();
             }
         }
-        panic!("no sleep binary");
+        panic!("no shell binary");
     }
 
     #[test]
