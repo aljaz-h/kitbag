@@ -13,6 +13,14 @@ md5 = "0.7"
 rand = "0.8"
 ureq = { version = "2", features = ["native-certs"] }
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "gif", "bmp", "webp"] }
+zip = { version = "2", default-features = false, features = ["deflate"] }
+minisign-verify = "0.3.0"
+semver = "1.0.28"
+
+[features]
+# Test builds only: lets the updater talk to a local test server over plain http. Never enabled in releases.
+update-test = []
 
 [dev-dependencies]
+minisign = "0.10.0"
 tempfile = "3"

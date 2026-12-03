@@ -50,6 +50,7 @@ pub mod security;
 pub mod selfcheck;
 pub mod software;
 pub mod timefmt;
+pub mod selfupdate;
 pub mod update;
 pub mod export;
 pub mod hosts;

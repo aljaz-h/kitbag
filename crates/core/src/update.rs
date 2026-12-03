@@ -26,6 +26,15 @@ pub struct Info {
     pub url: String,
     #[serde(default)]
     pub sha256: String,
+    /// Size of the zip in bytes (0 when the feed does not say).
+    #[serde(default)]
+    pub size: u64,
+    /// The installer (.msi) for installed copies: size and checksum. Its address is never taken
+    /// from the feed; see `selfupdate::asset_url`.
+    #[serde(default)]
+    pub msi_sha256: String,
+    #[serde(default)]
+    pub msi_size: u64,
     #[serde(default)]
     pub notes: String,
     #[serde(default)]
@@ -83,6 +92,9 @@ pub fn parse_feed(text: &str) -> Result<Info, String> {
     }
     if !(i.sha256.len() == 64 && i.sha256.chars().all(|c| c.is_ascii_hexdigit())) {
         i.sha256.clear();
+    }
+    if !(i.msi_sha256.len() == 64 && i.msi_sha256.chars().all(|c| c.is_ascii_hexdigit())) {
+        i.msi_sha256.clear();
     }
     i.notes = i.notes.chars().take(2000).collect();
     Ok(i)
