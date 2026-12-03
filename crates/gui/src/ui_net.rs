@@ -12,7 +12,7 @@ if self.checks.is_empty() && !self.busy {
             crate::charts::empty_state(ui, egui_phosphor::regular::STETHOSCOPE, "No diagnosis yet", "Run the diagnostics to check each network layer and find out where it breaks.");
         }
         if !self.checks.is_empty() {
-            theme::card(ui, |ui| {
+            crate::widgets::card(ui, |ui| {
                 for c in &self.checks {
                     ui.horizontal(|ui| {
                         if c.ok {
@@ -26,7 +26,7 @@ if self.checks.is_empty() && !self.busy {
                 }
             });
             if !self.diagnosis.is_empty() {
-                theme::card(ui, |ui| {
+                crate::widgets::card(ui, |ui| {
                     ui.label(RichText::new(&self.diagnosis).strong());
                 });
             }
@@ -34,9 +34,9 @@ if self.checks.is_empty() && !self.busy {
     }
 
     pub(crate) fn ui_net_trace(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
-        theme::card(ui, |ui| {
+        crate::widgets::card(ui, |ui| {
             ui.horizontal(|ui| {
-                crate::theme::named(ui.add(egui::TextEdit::singleline(&mut self.trace_host).desired_width(320.0)), "Host to trace");
+                crate::widgets::named(ui.add(egui::TextEdit::singleline(&mut self.trace_host).desired_width(320.0)), "Host to trace");
                 if self.run_button(ui, "Trace route") {
                     let h = self.trace_host.trim().to_string();
                     self.trace_result = None;
@@ -50,15 +50,15 @@ if self.trace_result.is_none() && !self.busy {
         }
         if let Some(r) = &self.trace_result {
             if let Some(e) = &r.error {
-                theme::card(ui, |ui| {
+                crate::widgets::card(ui, |ui| {
                     ui.label(theme::bad_text(e));
                 });
                 return;
             }
-            theme::card(ui, |ui| {
+            crate::widgets::card(ui, |ui| {
                 ui.label(RichText::new(&r.summary).strong());
             });
-            theme::card(ui, |ui| {
+            crate::widgets::card(ui, |ui| {
                 egui::Grid::new("tracegrid").num_columns(4).spacing([18.0, 4.0]).striped(true).show(ui, |ui| {
                     ui.label(theme::muted("Hop"));
                     ui.label(theme::muted("Router"));
@@ -91,9 +91,9 @@ if self.trace_result.is_none() && !self.busy {
     }
 
     pub(crate) fn ui_net_dns(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
-        theme::card(ui, |ui| {
+        crate::widgets::card(ui, |ui| {
             ui.horizontal(|ui| {
-                crate::theme::named(ui.add(egui::TextEdit::singleline(&mut self.dns_host).desired_width(320.0)), "Name to look up");
+                crate::widgets::named(ui.add(egui::TextEdit::singleline(&mut self.dns_host).desired_width(320.0)), "Name to look up");
                 if self.run_button(ui, "Resolve") {
                     let h = self.dns_host.trim().to_string();
                     self.spawn(ctx, "Resolving", move |_| Msg::Dns(net::dns_lookup(&h)));
@@ -101,7 +101,7 @@ if self.trace_result.is_none() && !self.busy {
             });
         });
         if let Some(r) = &self.dns_result {
-            theme::card(ui, |ui| match &r.error {
+            crate::widgets::card(ui, |ui| match &r.error {
                 Some(e) => {
                     ui.label(theme::bad_text(format!("{}: {e}", r.host)));
                 }
@@ -116,13 +116,13 @@ if self.trace_result.is_none() && !self.busy {
     }
 
     pub(crate) fn ui_net_ports(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
-        theme::card(ui, |ui| {
+        crate::widgets::card(ui, |ui| {
             egui::Grid::new("portform").num_columns(2).show(ui, |ui| {
                 ui.label(theme::muted("Host"));
-                crate::theme::named(ui.add(egui::TextEdit::singleline(&mut self.port_host).desired_width(300.0)), "Host to check");
+                crate::widgets::named(ui.add(egui::TextEdit::singleline(&mut self.port_host).desired_width(300.0)), "Host to check");
                 ui.end_row();
                 ui.label(theme::muted("Ports"));
-                crate::theme::named(ui.add(egui::TextEdit::singleline(&mut self.port_spec).desired_width(300.0)), "Ports to check");
+                crate::widgets::named(ui.add(egui::TextEdit::singleline(&mut self.port_spec).desired_width(300.0)), "Ports to check");
                 ui.end_row();
             });
             ui.checkbox(&mut self.show_closed, "Show closed ports");
@@ -140,7 +140,7 @@ if self.trace_result.is_none() && !self.busy {
         });
         if !self.port_results.is_empty() {
             let open = self.port_results.iter().filter(|r| r.open).count();
-            theme::card(ui, |ui| {
+            crate::widgets::card(ui, |ui| {
                 ui.label(theme::muted(format!("{open} open / {} scanned", self.port_results.len())));
                 for r in self.port_results.iter().filter(|r| self.show_closed || r.open) {
                     if r.open {
@@ -159,12 +159,12 @@ if self.trace_result.is_none() && !self.busy {
         }
         match &self.shares {
             Some(Ok(t)) => {
-                theme::card(ui, |ui| {
+                crate::widgets::card(ui, |ui| {
                     ui.label(RichText::new(t.trim()).monospace());
                 });
             }
             Some(Err(e)) => {
-                theme::card(ui, |ui| {
+                crate::widgets::card(ui, |ui| {
                     ui.label(theme::warn_text(e));
                 });
             }

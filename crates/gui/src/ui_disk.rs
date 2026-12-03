@@ -11,13 +11,13 @@ fn mono(t: impl Into<String>) -> RichText {
 }
 
 fn open_button(ui: &mut egui::Ui, path: &str) {
-    if crate::theme::small_btn(ui, egui_phosphor::regular::FOLDER_OPEN, "Open").clicked() {
+    if crate::widgets::small_btn(ui, egui_phosphor::regular::FOLDER_OPEN, "Open").clicked() {
         platform::open_in_explorer(Path::new(path));
     }
 }
 
 fn empty_note(ui: &mut egui::Ui, text: &str) {
-    theme::card(ui, |ui| {
+    crate::widgets::card(ui, |ui| {
         ui.label(theme::muted(text));
     });
 }
@@ -25,11 +25,11 @@ fn empty_note(ui: &mut egui::Ui, text: &str) {
 impl App {
     // ------------------------------------------------------------ volumes & health
     pub(crate) fn ui_disk_volumes(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
-        if crate::theme::btn(ui, egui_phosphor::regular::ARROWS_CLOCKWISE, "Refresh").clicked() {
+        if crate::widgets::btn(ui, egui_phosphor::regular::ARROWS_CLOCKWISE, "Refresh").clicked() {
             self.volumes = disk::volumes();
         }
         for v in self.volumes.clone() {
-            theme::card(ui, |ui| {
+            crate::widgets::card(ui, |ui| {
                 ui.horizontal(|ui| {
                     ui.label(RichText::new(&v.mount).strong());
                     ui.label(theme::muted(format!("{}  {}{}", v.fs, v.kind, if v.removable { "  removable" } else { "" })));
@@ -51,7 +51,7 @@ impl App {
             });
         }
 
-        theme::section(ui, "Physical drive health");
+        crate::widgets::section(ui, "Physical drive health");
         if self.run_button(ui, "Check drive health") {
             self.start_health(ctx);
         }
@@ -59,7 +59,7 @@ impl App {
             Some(Ok(list)) if list.is_empty() => empty_note(ui, "No physical drives reported."),
             Some(Ok(list)) => {
                 for d in list {
-                    theme::card(ui, |ui| {
+                    crate::widgets::card(ui, |ui| {
                         ui.horizontal(|ui| {
                             ui.label(RichText::new(&d.name).strong());
                             ui.label(theme::muted(format!("{} {}  {}", d.media, d.bus, human_bytes(d.size_bytes))));
@@ -90,7 +90,7 @@ impl App {
 
     // ------------------------------------------------------------ space analyzer
     pub(crate) fn ui_disk_space(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
-        theme::card(ui, |ui| {
+        crate::widgets::card(ui, |ui| {
             ui.horizontal(|ui| {
                 ui.label(theme::muted("Levels shown"));
                 ui.add(egui::DragValue::new(&mut self.tree_depth).range(1..=6));
@@ -104,7 +104,7 @@ if self.tree.is_none() && !self.busy {
             crate::charts::empty_state(ui, egui_phosphor::regular::CHART_PIE, "No scan yet", "Scan a folder or drive to see which folders use the space.");
         }
         if let Some(t) = &self.tree {
-            theme::card(ui, |ui| {
+            crate::widgets::card(ui, |ui| {
                 ui.label(theme::muted(format!("{} files, {} counted", t.files, human_bytes(t.size))));
                 if self.tree_skipped > 0 {
                     ui.label(theme::warn_text(format!(
@@ -120,14 +120,14 @@ if self.tree.is_none() && !self.busy {
 
     // ------------------------------------------------------------ large & old files
     pub(crate) fn ui_disk_large(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
-        theme::card(ui, |ui| {
+        crate::widgets::card(ui, |ui| {
             ui.horizontal_wrapped(|ui| {
                 ui.label(theme::muted("Bigger than"));
                 ui.add(egui::DragValue::new(&mut self.large_min_mb).range(0..=100_000).suffix(" MB"));
                 ui.label(theme::muted("Not modified for"));
                 ui.add(egui::DragValue::new(&mut self.large_days).range(0..=10_000).suffix(" days"));
                 ui.label(theme::muted("Extension"));
-                crate::theme::named(ui.add(egui::TextEdit::singleline(&mut self.large_ext).desired_width(60.0).hint_text("iso")), "File extension");
+                crate::widgets::named(ui.add(egui::TextEdit::singleline(&mut self.large_ext).desired_width(60.0).hint_text("iso")), "File extension");
                 ui.label(theme::muted("Show"));
                 ui.add(egui::DragValue::new(&mut self.large_top).range(5..=500));
             });
@@ -156,7 +156,7 @@ if self.tree.is_none() && !self.busy {
         match &self.large {
             Some(v) if v.is_empty() => empty_note(ui, "No files matched. Lower the size or age filters."),
             Some(v) => {
-                theme::card(ui, |ui| {
+                crate::widgets::card(ui, |ui| {
                     egui::Grid::new("large").striped(true).num_columns(4).spacing([18.0, 5.0]).show(ui, |ui| {
                         for f in v {
                             ui.label(mono(human_bytes(f.size)));
@@ -174,7 +174,7 @@ if self.tree.is_none() && !self.busy {
 
     // ------------------------------------------------------------ duplicates
     pub(crate) fn ui_disk_dupes(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
-        theme::card(ui, |ui| {
+        crate::widgets::card(ui, |ui| {
             ui.horizontal(|ui| {
                 ui.label(theme::muted("Ignore files smaller than"));
                 ui.add(egui::DragValue::new(&mut self.dup_min_mb).range(0..=10_000).suffix(" MB"));
@@ -191,7 +191,7 @@ if self.tree.is_none() && !self.busy {
                 let wasted: u64 = g.iter().map(|x| x.wasted).sum();
                 ui.label(RichText::new(format!("{} groups - {} could be reclaimed", g.len(), human_bytes(wasted))).strong());
                 for (i, grp) in g.iter().take(300).enumerate() {
-                    theme::card(ui, |ui| {
+                    crate::widgets::card(ui, |ui| {
                         egui::CollapsingHeader::new(format!(
                             "{} copies x {}   ({} wasted)",
                             grp.paths.len(),
@@ -224,7 +224,7 @@ if self.tree.is_none() && !self.busy {
             return;
         }
         let read_only = self.read_only_notice(ui);
-        theme::card(ui, |ui| {
+        crate::widgets::card(ui, |ui| {
             ui.horizontal(|ui| {
                 if self.run_button(ui, "Measure sizes") {
                     self.start_measure_cleanup(ctx);
@@ -241,7 +241,7 @@ if self.tree.is_none() && !self.busy {
         });
         for i in 0..self.cleanup_targets.len() {
             let t = self.cleanup_targets[i].clone();
-            theme::card(ui, |ui| {
+            crate::widgets::card(ui, |ui| {
                 ui.horizontal(|ui| {
                     ui.checkbox(&mut self.cleanup_sel[i], RichText::new(t.name).strong());
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| match self.cleanup_stats[i] {
@@ -260,7 +260,7 @@ if self.tree.is_none() && !self.busy {
             });
         }
         if let Some(r) = self.cleanup_result {
-            theme::card(ui, |ui| {
+            crate::widgets::card(ui, |ui| {
                 ui.label(theme::ok_text(format!(
                     "Removed {} files and freed {}.",
                     r.files,
@@ -276,7 +276,7 @@ if self.tree.is_none() && !self.busy {
     // ------------------------------------------------------------ empty folders
     pub(crate) fn ui_disk_smart(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         use kitbag_core::smart::Verdict;
-        theme::card(ui, |ui| {
+        crate::widgets::card(ui, |ui| {
             if self.run_button(ui, "Read SMART data") {
                 self.spawn(ctx, "Reading SMART data", |_| Msg::Smart(kitbag_core::smart::read_all()));
             }
@@ -286,17 +286,17 @@ if self.tree.is_none() && !self.busy {
         });
         match &self.smart {
             Some(Err(e)) => {
-                theme::card(ui, |ui| {
+                crate::widgets::card(ui, |ui| {
                     ui.label(theme::warn_text(e));
                 });
             }
             Some(Ok(disks)) => {
                 for d in disks {
-                    theme::card(ui, |ui| {
+                    crate::widgets::card(ui, |ui| {
                         let (txt, col) = match d.verdict {
                             Verdict::Good => ("GOOD", theme::OK),
                             Verdict::Warning => ("WARNING", theme::WARN),
-                            Verdict::Failing => ("FAILING", theme::BAD),
+                            Verdict::Failing => ("FAILING", theme::FIX),
                             Verdict::Unknown => ("UNKNOWN", theme::MUTED),
                         };
                         ui.horizontal(|ui| {
@@ -334,7 +334,7 @@ if self.tree.is_none() && !self.busy {
     }
 
     pub(crate) fn ui_disk_similar(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
-        theme::card(ui, |ui| {
+        crate::widgets::card(ui, |ui| {
             ui.horizontal(|ui| {
                 ui.label(theme::muted("Strictness"));
                 ui.add(egui::Slider::new(&mut self.similar_dist, 0..=12).text("0 = same look, 12 = loosely similar"));
@@ -364,7 +364,7 @@ if self.similar.is_none() && !self.busy {
             empty_note(ui, "No similar pictures found.");
         }
         for g in r.groups.iter().take(200) {
-            theme::card(ui, |ui| {
+            crate::widgets::card(ui, |ui| {
                 for (i, img) in g.images.iter().enumerate() {
                     ui.horizontal(|ui| {
                         open_button(ui, &img.path);
@@ -388,7 +388,7 @@ if self.similar.is_none() && !self.busy {
             Some(v) if v.is_empty() => empty_note(ui, "Nothing suspicious found."),
             Some(v) => {
                 ui.label(theme::muted(format!("{} problem file(s)", v.len())));
-                theme::card(ui, |ui| {
+                crate::widgets::card(ui, |ui| {
                     for f in v.iter().take(1000) {
                         ui.horizontal(|ui| {
                             open_button(ui, &f.path);
@@ -411,7 +411,7 @@ if self.similar.is_none() && !self.busy {
             Some(v) if v.is_empty() => empty_note(ui, "No empty folders found."),
             Some(v) => {
                 ui.label(theme::muted(format!("{} empty folders (only the top-most of each branch is listed)", v.len())));
-                theme::card(ui, |ui| {
+                crate::widgets::card(ui, |ui| {
                     for d in v.iter().take(1000) {
                         ui.horizontal(|ui| {
                             open_button(ui, d);
@@ -426,7 +426,7 @@ if self.similar.is_none() && !self.busy {
 
     // ------------------------------------------------------------ speed test
     pub(crate) fn ui_disk_speed(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
-        theme::card(ui, |ui| {
+        crate::widgets::card(ui, |ui| {
             ui.horizontal(|ui| {
                 ui.label(theme::muted("Test file size"));
                 ui.add(egui::DragValue::new(&mut self.speed_mb).range(16..=4096).suffix(" MB"));
@@ -439,7 +439,7 @@ if self.similar.is_none() && !self.busy {
         });
         match &self.speed {
             Some(Ok(r)) => {
-                theme::card(ui, |ui| {
+                crate::widgets::card(ui, |ui| {
                     let speed_col = |mb: f64| if mb >= 400.0 { theme::OK } else if mb >= 100.0 { theme::ACCENT } else { theme::WARN };
                     crate::charts::tile_row(ui, &[
                         ("WRITE", format!("{:.0}", r.write_mb_s), "MB/s", speed_col(r.write_mb_s)),
@@ -463,7 +463,7 @@ if self.similar.is_none() && !self.busy {
 
     // ------------------------------------------------------------ read-error scan
     pub(crate) fn ui_disk_scan(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
-        theme::card(ui, |ui| {
+        crate::widgets::card(ui, |ui| {
             ui.horizontal(|ui| {
                 ui.label(theme::muted("Flag blocks slower than"));
                 ui.add(egui::DragValue::new(&mut self.scan_slow_ms).range(50..=10_000).suffix(" ms"));
@@ -478,7 +478,7 @@ if self.scan.is_none() && !self.busy {
             crate::charts::empty_state(ui, egui_phosphor::regular::SCAN, "No scan yet", "Read every file and report ones that fail or read very slowly, a common sign of a failing drive.");
         }
         if let Some(r) = &self.scan {
-            theme::card(ui, |ui| {
+            crate::widgets::card(ui, |ui| {
                 ui.label(format!("Read {} files ({}){}", r.files, human_bytes(r.bytes), if r.cancelled { " - cancelled" } else { "" }));
                 if r.errors.is_empty() && r.slow.is_empty() {
                     ui.label(theme::ok_text("No read problems found."));
@@ -495,7 +495,7 @@ if self.scan.is_none() && !self.busy {
 
     // ------------------------------------------------------------ long paths
     pub(crate) fn ui_disk_longpaths(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
-        theme::card(ui, |ui| {
+        crate::widgets::card(ui, |ui| {
             ui.horizontal(|ui| {
                 ui.label(theme::muted("Longer than"));
                 ui.add(egui::DragValue::new(&mut self.long_limit).range(50..=32_000).suffix(" characters"));
@@ -509,7 +509,7 @@ if self.scan.is_none() && !self.busy {
             Some(v) if v.is_empty() => empty_note(ui, "No paths over the limit."),
             Some(v) => {
                 ui.label(theme::muted(format!("{} paths over the limit", v.len())));
-                theme::card(ui, |ui| {
+                crate::widgets::card(ui, |ui| {
                     for (n, p) in v.iter().take(500) {
                         ui.horizontal(|ui| {
                             ui.label(mono(format!("{n:>4}")));
@@ -530,7 +530,7 @@ if self.scan.is_none() && !self.busy {
         }
         match &self.perms {
             Some(Ok(t)) => {
-                theme::card(ui, |ui| {
+                crate::widgets::card(ui, |ui| {
                     ui.label(mono(t.trim()));
                 });
             }
@@ -559,7 +559,7 @@ fn tree_ui(ui: &mut egui::Ui, node: &DirNode, total: u64, is_root: bool) {
         size_bar(ui, frac);
         ui.label(mono(format!("{:>9} {:>5.1}%", human_bytes(node.size), frac * 100.0)));
         ui.label(&node.name);
-        if crate::theme::small_btn(ui, egui_phosphor::regular::FOLDER_OPEN, "Open").clicked() {
+        if crate::widgets::small_btn(ui, egui_phosphor::regular::FOLDER_OPEN, "Open").clicked() {
             platform::open_in_explorer(&node.path);
         }
     };

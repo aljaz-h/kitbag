@@ -15,6 +15,8 @@ pub const CREDITS: &[(&str, &str)] = &[
     ("Rust", "the language Kitbag is written in (rust-lang.org)"),
     ("egui and eframe", "the interface toolkit, by Emil Ernerfeldt and contributors (MIT or Apache-2.0)"),
     ("Phosphor Icons", "the icons in the interface, by Helena Zhang and Tobias Fried (MIT)"),
+    ("Inter", "the interface font, by Rasmus Andersson and the Inter Project Authors (SIL Open Font License 1.1; embedded without its private-use glyphs)"),
+    ("JetBrains Mono", "the font for paths, commands and output, by the JetBrains Mono Project Authors (SIL Open Font License 1.1; embedded without its private-use glyphs)"),
     ("Crates", "sysinfo, ureq, serde, rustls and many more; every one is listed with its licence in THIRD-PARTY-LICENSES.html"),
     ("Microsoft Sysinternals", "Process Explorer, Autoruns, TCPView and friends. Not included; the Toolbox starts them if you add them"),
     ("smartmontools", "smartctl, included unmodified in the release zip and installer (tools folder) for deeper drive checks. GPL-2.0-or-later; licence text and source link are in the same folder"),
@@ -56,8 +58,8 @@ impl App {
     pub(crate) fn ui_settings(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         let pol = kitbag_core::policy::current();
 
-        theme::section(ui, "Appearance and accessibility");
-        theme::card(ui, |ui| {
+        crate::widgets::section(ui, "Appearance and accessibility");
+        crate::widgets::card(ui, |ui| {
             let mut zoom = ctx.zoom_factor();
             ui.horizontal(|ui| {
                 ui.label("Text and interface size");
@@ -90,8 +92,8 @@ impl App {
             }
         });
 
-        theme::section(ui, "Keyboard");
-        theme::card(ui, |ui| {
+        crate::widgets::section(ui, "Keyboard");
+        crate::widgets::card(ui, |ui| {
             egui::Grid::new("keys").num_columns(2).show(ui, |ui| {
                 for (k, what) in [
                     ("Tab, Shift+Tab", "move between buttons, boxes and list items"),
@@ -108,8 +110,8 @@ impl App {
             ui.label(theme::muted("Kitbag tells screen readers (such as Narrator and NVDA) what each control is. Findings always carry a word (Problem, Check, OK), never only a colour."));
         });
 
-        theme::section(ui, "Start");
-        theme::card(ui, |ui| {
+        crate::widgets::section(ui, "Start");
+        crate::widgets::card(ui, |ui| {
             let current = self.settings.start_page.as_deref().and_then(Page::from_id);
             ui.horizontal(|ui| {
                 ui.label("Open this page when Kitbag starts");
@@ -133,36 +135,36 @@ impl App {
             });
         });
 
-        theme::section(ui, "Updates and network");
-        theme::card(ui, |ui| {
+        crate::widgets::section(ui, "Updates and network");
+        crate::widgets::card(ui, |ui| {
             let proxy = kitbag_core::http::resolve_proxy();
             ui.label(format!("Proxy: {}  ({})", proxy.url.as_deref().map(kitbag_core::http::redact_proxy).unwrap_or_else(|| "none".into()), proxy.source));
             if pol.updates_disabled() || pol.network_lookups_disabled() {
                 ui.label(theme::warn_text(format!("{}  Your organisation limits internet lookups or update checks.", ic::BUILDINGS)));
             }
             ui.label(theme::muted("Kitbag never contacts the internet on its own, except the once-a-day update check if you turn it on. The proxy and that switch are on the Diagnostics page."));
-            if crate::theme::btn(ui, ic::ARROW_SQUARE_OUT, "Open diagnostics and updates").clicked() {
+            if crate::widgets::btn(ui, ic::ARROW_SQUARE_OUT, "Open diagnostics and updates").clicked() {
                 self.go(Page::Support);
             }
         });
 
-        theme::section(ui, "Your data");
-        theme::card(ui, |ui| {
+        crate::widgets::section(ui, "Your data");
+        crate::widgets::card(ui, |ui| {
             let loc = settings::Settings::location();
             ui.label(theme::muted(format!("Settings file: {}", loc.as_ref().map(|p| p.display().to_string()).unwrap_or_else(|| "(none)".into()))).monospace());
             ui.label(theme::muted(format!("Reports, notes and snapshots: {}", kitbag_core::export::reports_dir().display())).monospace());
             ui.horizontal_wrapped(|ui| {
-                if crate::theme::btn(ui, ic::FOLDER_OPEN, "Open reports folder").clicked() {
+                if crate::widgets::btn(ui, ic::FOLDER_OPEN, "Open reports folder").clicked() {
                     let d = kitbag_core::export::reports_dir();
                     let _ = std::fs::create_dir_all(&d);
                     platform::open_in_explorer(&d);
                 }
-                if crate::theme::btn(ui, ic::BROOM, "Clear pinned and recent tools").clicked() {
+                if crate::widgets::btn(ui, ic::BROOM, "Clear pinned and recent tools").clicked() {
                     self.settings.favourites.clear();
                     self.settings.recents.clear();
                     self.save_settings();
                 }
-                if crate::theme::btn(ui, ic::ARROW_COUNTER_CLOCKWISE, "Reset all settings").clicked() {
+                if crate::widgets::btn(ui, ic::ARROW_COUNTER_CLOCKWISE, "Reset all settings").clicked() {
                     let keep_proxy = self.settings.proxy.clone();
                     self.settings = settings::Settings::default();
                     self.settings.proxy = keep_proxy;
@@ -190,7 +192,7 @@ impl App {
 
     pub(crate) fn ui_about(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         let logo = self.about_logo(ctx);
-        theme::card(ui, |ui| {
+        crate::widgets::card(ui, |ui| {
             ui.horizontal(|ui| {
                 let r = ui.add(egui::Image::new(&logo).fit_to_exact_size(egui::vec2(72.0, 72.0)));
                 r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Other, true, "Kitbag logo: a first-aid toolbox"));
@@ -202,30 +204,30 @@ impl App {
             });
             ui.add_space(6.0);
             ui.horizontal_wrapped(|ui| {
-                if crate::theme::btn(ui, ic::COPY, "Copy version info").clicked() {
+                if crate::widgets::btn(ui, ic::COPY, "Copy version info").clicked() {
                     ui.ctx().copy_text(about_text());
                 }
-                if crate::theme::btn(ui, ic::GITHUB_LOGO, "Source code").clicked() {
+                if crate::widgets::btn(ui, ic::GITHUB_LOGO, "Source code").clicked() {
                     platform::open_url(REPO);
                 }
-                if crate::theme::btn(ui, ic::BUG, "Report an issue").clicked() {
+                if crate::widgets::btn(ui, ic::BUG, "Report an issue").clicked() {
                     platform::open_url(&format!("{REPO}/issues/new"));
                 }
-                if crate::theme::btn(ui, ic::ARROW_CIRCLE_UP, "Check for updates").clicked() {
+                if crate::widgets::btn(ui, ic::ARROW_CIRCLE_UP, "Check for updates").clicked() {
                     self.go(Page::Support);
                 }
             });
         });
 
-        theme::section(ui, "Licence");
-        theme::card(ui, |ui| {
+        crate::widgets::section(ui, "Licence");
+        crate::widgets::card(ui, |ui| {
             ui.label("Kitbag is free software: you can redistribute it and change it under the terms of the GNU General Public License, version 3 or (at your option) any later version.");
             ui.label("It is distributed in the hope that it will be useful, but without any warranty; without even the implied warranty of merchantability or fitness for a particular purpose. You use it, and the repairs it can run, at your own risk.");
             ui.horizontal_wrapped(|ui| {
-                if crate::theme::btn(ui, ic::SCALES, "Read the full licence").clicked() {
+                if crate::widgets::btn(ui, ic::SCALES, "Read the full licence").clicked() {
                     self.license_open = true;
                 }
-                if crate::theme::btn(ui, ic::PACKAGE, "Licences of the parts Kitbag is built from").clicked() {
+                if crate::widgets::btn(ui, ic::PACKAGE, "Licences of the parts Kitbag is built from").clicked() {
                     match third_party_file() {
                         Some(p) => platform::open_url(&p.display().to_string()),
                         None => platform::open_url(&format!("{REPO}/releases/latest")),
@@ -237,8 +239,8 @@ impl App {
             }
         });
 
-        theme::section(ui, "Credits");
-        theme::card(ui, |ui| {
+        crate::widgets::section(ui, "Credits");
+        crate::widgets::card(ui, |ui| {
             egui::Grid::new("credits").num_columns(2).spacing([16.0, 8.0]).show(ui, |ui| {
                 for (who, what) in CREDITS {
                     ui.label(RichText::new(*who).strong());
@@ -250,8 +252,8 @@ impl App {
             ui.label(theme::muted("Product and company names belong to their owners. Kitbag is not affiliated with or endorsed by any of them."));
         });
 
-        theme::section(ui, "Privacy");
-        theme::card(ui, |ui| {
+        crate::widgets::section(ui, "Privacy");
+        crate::widgets::card(ui, |ui| {
             ui.label("Kitbag has no telemetry, no account and no background network activity. It contacts the internet only when you click a feature that needs it (public IP, connection test, speed test, update check). Reports, notes and snapshots stay in the folder shown in Settings.");
             ui.label(theme::muted("Every change Kitbag makes to a PC is written to a local audit log."));
         });

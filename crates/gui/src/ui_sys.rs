@@ -37,10 +37,10 @@ impl App {
         ensure_live_sampler(self, ctx);
         let live = self.live.lock().map(|v| v.clone()).unwrap_or_default();
         if let Some(last) = live.last() {
-            let col = |v: f32| if v < 70.0 { theme::OK } else if v < 90.0 { theme::WARN } else { theme::BAD };
+            let col = |v: f32| if v < 70.0 { theme::OK } else if v < 90.0 { theme::WARN } else { theme::FIX };
             let avg_cpu = live.iter().rev().take(60).map(|s| s.cpu_percent).sum::<f32>() / live.iter().rev().take(60).count() as f32;
             let peak_cpu = live.iter().rev().take(60).map(|s| s.cpu_percent).fold(0.0_f32, f32::max);
-            theme::card(ui, |ui| {
+            crate::widgets::card(ui, |ui| {
                 ui.label(RichText::new("Live load").strong());
                 ui.add_space(6.0);
                 crate::charts::tile_row(ui, &[
@@ -59,7 +59,7 @@ impl App {
                 crate::charts::history_chart(ui, &mem, 100.0, 60, "%", theme::WARN, 110.0);
             });
         } else {
-            theme::card(ui, |ui| {
+            crate::widgets::card(ui, |ui| {
                 ui.label(theme::muted("Measuring processor and memory load..."));
             });
         }
@@ -72,7 +72,7 @@ impl App {
             (egui_phosphor::regular::CPU, "CPU", format!("{} ({} cores)", s.cpu_brand, s.cpu_cores)),
             (egui_phosphor::regular::MEMORY, "Memory", format!("{} used of {}", human_bytes(s.ram_used_bytes), human_bytes(s.ram_total_bytes))),
         ]);
-        if crate::theme::btn(ui, egui_phosphor::regular::ARROWS_CLOCKWISE, "Refresh").clicked() {
+        if crate::widgets::btn(ui, egui_phosphor::regular::ARROWS_CLOCKWISE, "Refresh").clicked() {
             self.summary = system::summary();
         }
     }
@@ -90,19 +90,19 @@ impl App {
         });
 
         if !self.procs.is_empty() {
-            theme::section(ui, "Memory");
+            crate::widgets::section(ui, "Memory");
             let rows: Vec<Vec<Cell>> = self
                 .procs
                 .iter()
                 .map(|p| vec![Cell::text(p.name.clone()).strong(), Cell::num(p.memory_bytes as f64, human_bytes(p.memory_bytes)).mono(), Cell::num(p.pid as f64, p.pid.to_string()).color(theme::MUTED)])
                 .collect();
-            theme::card(ui, |ui| {
+            crate::widgets::card(ui, |ui| {
                 self.table(ui, "procstable", &[col_w("Program", 40), col("Memory"), col("PID")], &rows, true);
             });
         }
         if let Some(io) = self.io_procs.clone() {
-            theme::section(ui, "Disk activity during the sample");
-            theme::card(ui, |ui| {
+            crate::widgets::section(ui, "Disk activity during the sample");
+            crate::widgets::card(ui, |ui| {
                 if io.is_empty() {
                     ui.label(theme::muted("No process touched the disk during the sample."));
                     return;

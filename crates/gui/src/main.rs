@@ -9,6 +9,8 @@ mod ui_support;
 mod ui_temps;
 mod pages;
 mod theme;
+mod widgets;
+mod gallery;
 mod ui_disk;
 mod ui_home;
 mod ui_net;
@@ -91,6 +93,7 @@ struct App {
     page: Page,
     open_cat: Option<Category>,
     nav_filter: String,
+    toasts: Vec<crate::widgets::Toast>,
     settings: kitbag_core::settings::Settings,
     palette_open: bool,
     palette_query: String,
@@ -263,6 +266,7 @@ impl App {
             page: Page::Home,
             open_cat: None,
             nav_filter: String::new(),
+            toasts: Vec::new(),
             settings: kitbag_core::settings::Settings::load(),
             palette_open: false,
             palette_query: String::new(),
@@ -650,10 +654,10 @@ impl App {
 
     /// "Target" bar shared by all path-based disk tools, with a drive picker.
     fn path_bar(&mut self, ui: &mut egui::Ui) {
-        theme::card(ui, |ui| {
+        crate::widgets::card(ui, |ui| {
             ui.horizontal(|ui| {
                 ui.label(theme::muted("Target"));
-                crate::theme::named(ui.add(egui::TextEdit::singleline(&mut self.disk_path).desired_width(ui.available_width() - 120.0)), "Folder to scan");
+                crate::widgets::named(ui.add(egui::TextEdit::singleline(&mut self.disk_path).desired_width(ui.available_width() - 120.0)), "Folder to scan");
                 egui::ComboBox::from_id_salt("drivepick")
                     .selected_text("Drives")
                     .width(80.0)
@@ -712,12 +716,17 @@ impl eframe::App for App {
         self.status_bar(ctx);
 
         egui::CentralPanel::default()
-            .frame(egui::Frame::none().fill(theme::BG).inner_margin(egui::Margin::same(20.0)))
+            .frame(egui::Frame::none().fill(theme::PAGE).inner_margin(egui::Margin { left: theme::PAGE_PAD, right: theme::PAGE_PAD, top: theme::S6, bottom: 0.0 }))
             .show(ctx, |ui| {
-                egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-                    let crumb = self.page.category().map(|c| c.name()).unwrap_or("Kitbag");
+                let page_w = ui.available_width();
+                egui::ScrollArea::vertical().auto_shrink([false, false]).max_width(page_w).show(ui, |ui| {
+                  crate::widgets::centered(ui, page_w - theme::S3, |ui| {
+                    let crumb = match self.page.category() {
+                        Some(c) => format!("{} / {}", c.name(), self.page.title()),
+                        None => String::new(),
+                    };
                     let pinned = (self.page != Page::Home).then(|| self.settings.is_favourite(&self.page.id()));
-                    if theme::page_header(ui, crumb, self.page.icon(), self.page.title(), self.page.blurb(), pinned) {
+                    if crate::widgets::page_header(ui, &crumb, self.page.title(), self.page.blurb(), pinned) {
                         self.settings.toggle_favourite(&self.page.id());
                         let _ = self.settings.save();
                     }
@@ -781,6 +790,7 @@ impl eframe::App for App {
                         Page::Compliance => self.ui_compliance(ui, ctx),
                         Page::Settings => self.ui_settings(ui, ctx),
                         Page::About => self.ui_about(ui, ctx),
+                        Page::Gallery => self.ui_gallery(ui, ctx),
                         Page::DiagSlow | Page::DiagCrashes | Page::DiagReliability | Page::DiagUpdate | Page::NetSpeed | Page::DiagStress | Page::DiagMemory | Page::DiagSoft | Page::DiagProcs | Page::Snapshots | Page::CustomerSummary | Page::Notes | Page::Help | Page::Toolbox => {
                             self.diag_page(ui, ctx);
                         }
@@ -791,6 +801,8 @@ impl eframe::App for App {
                         self.page_error = Some((page, e));
                     }
                     self.export_bar(ui, ctx);
+                    ui.add_space(theme::PAGE_PAD);
+                  });
                 });
             });
 
@@ -805,6 +817,7 @@ impl eframe::App for App {
         }
         self.palette_window(ctx);
         self.crash_window(ctx);
+        crate::widgets::show_toasts(ctx, &mut self.toasts);
     }
 
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
@@ -816,82 +829,44 @@ impl eframe::App for App {
 impl App {
     /// Grouped navigation: categories are collapsed, only the active one is open.
     fn sidebar(&mut self, ctx: &egui::Context) {
+        use crate::widgets::{sidebar_group, sidebar_row};
         let mut goto: Option<Page> = None;
         egui::SidePanel::left("nav")
             .resizable(false)
-            .exact_width((ctx.screen_rect().width() * 0.32).clamp(200.0, 256.0))
-            .frame(egui::Frame::none().fill(theme::SIDEBAR).inner_margin(egui::Margin::same(12.0)))
+            .exact_width(theme::SIDEBAR_W)
+            .frame(egui::Frame::none().fill(theme::SIDEBAR).inner_margin(egui::Margin { left: theme::S3, right: theme::S3, top: theme::S4, bottom: theme::S2 }))
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new("Kitbag").size(20.0).strong().color(theme::ACCENT));
+                    ui.add_space(theme::S1);
+                    ui.label(theme::semibold("Kitbag", 18.0).color(theme::TEXT));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if theme::icon_button(ui, egui_phosphor::regular::INFO, "About Kitbag: version, licence and credits").clicked() {
+                        ui.spacing_mut().item_spacing.x = 0.0;
+                        if crate::widgets::icon_button(ui, egui_phosphor::regular::INFO, "About Kitbag: version, licence and credits").clicked() {
                             goto = Some(Page::About);
                         }
-                        if theme::icon_button(ui, egui_phosphor::regular::GEAR, "Settings").clicked() {
+                        if crate::widgets::icon_button(ui, egui_phosphor::regular::GEAR, "Settings").clicked() {
                             goto = Some(Page::Settings);
                         }
                     });
                 });
-                ui.label(theme::muted("IT troubleshooting toolkit"));
-                ui.add_space(8.0);
-                crate::theme::named_add(ui, "Search tools",
-                    egui::TextEdit::singleline(&mut self.nav_filter)
-                        .hint_text("Search tools...")
-                        .desired_width(f32::INFINITY),
-                );
-                ui.add_space(8.0);
-
-                // Left-aligned nav row with a subtle highlight (painted by hand so text aligns left).
-                // Same size for every row; `indent` pushes tools in under their category.
-                let nav_button = |ui: &mut egui::Ui, selected: bool, icon: &str, label: &str| -> bool {
-                    let (rect, resp) =
-                        ui.allocate_exact_size(egui::vec2(ui.available_width(), 30.0), egui::Sense::click());
-                    if ui.is_rect_visible(rect) {
-                        let bg = if selected {
-                            egui::Color32::from_rgb(0x3b, 0x55, 0x63)
-                        } else if resp.hovered() {
-                            theme::PANEL_HI
-                        } else {
-                            egui::Color32::TRANSPARENT
-                        };
-                        ui.painter().rect_filled(rect, 5.0, bg);
-                        let color = if selected { egui::Color32::WHITE } else { theme::TEXT };
-                        ui.painter().text(
-                            rect.left_center() + egui::vec2(8.0, 0.0),
-                            egui::Align2::LEFT_CENTER,
-                            icon,
-                            egui::FontId::proportional(17.0),
-                            if selected { egui::Color32::WHITE } else { theme::ACCENT },
-                        );
-                        ui.painter().text(
-                            rect.left_center() + egui::vec2(34.0, 0.0),
-                            egui::Align2::LEFT_CENTER,
-                            label,
-                            egui::FontId::proportional(15.0),
-                            color,
-                        );
-                    }
-                    resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::SelectableLabel, true, selected, label));
-                    if resp.has_focus() {
-                        ui.painter().rect_stroke(rect.shrink(1.0), 5.0, egui::Stroke::new(2.0_f32, theme::ACCENT));
-                    }
-                    resp.clicked()
-                };
-                // Group headings (Favourites, Recent and the categories) share one look.
-                let group_title = |icon: &str, name: &str, color: egui::Color32| {
-                    RichText::new(format!("{}  {}", icon, name)).size(15.0).strong().color(color)
-                };
+                ui.horizontal(|ui| {
+                    ui.add_space(theme::S1);
+                    ui.label(theme::muted("IT troubleshooting toolkit"));
+                });
+                ui.add_space(theme::S3);
+                crate::widgets::search(ui, &mut self.nav_filter, "Search tools", "Search tools");
+                ui.add_space(theme::S2);
 
                 let filter = self.nav_filter.trim().to_lowercase();
                 let current = self.page;
                 egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+                    ui.spacing_mut().item_spacing.y = 2.0;
                     if !filter.is_empty() {
                         // Search mode: a flat list of matching tools, best matches first.
                         let mut hits: Vec<Page> = Page::all().into_iter().filter(|p| *p != Page::Home && p.matches(&filter)).collect();
                         hits.sort_by_key(|p| p.match_rank(&filter));
                         for page in &hits {
-                            if nav_button(ui, current == *page, page.icon(), page.title()) {
+                            if sidebar_row(ui, current == *page, page.icon(), page.title(), 0.0).clicked() {
                                 goto = Some(*page);
                             }
                         }
@@ -901,15 +876,25 @@ impl App {
                         return;
                     }
 
-                    if nav_button(ui, current == Page::Home, Page::Home.icon(), "Home") {
+                    if sidebar_row(ui, current == Page::Home, Page::Home.icon(), "Home", 0.0).clicked() {
                         goto = Some(Page::Home);
                     }
+                    #[cfg(debug_assertions)]
+                    if sidebar_row(ui, current == Page::Gallery, Page::Gallery.icon(), "Component gallery", 0.0).clicked() {
+                        goto = Some(Page::Gallery);
+                    }
+                    let heading = |ui: &mut egui::Ui, text: &str| {
+                        ui.add_space(theme::S2);
+                        ui.horizontal(|ui| {
+                            ui.add_space(theme::S3);
+                            ui.label(theme::muted(text));
+                        });
+                    };
                     let favs: Vec<Page> = self.settings.favourites.iter().filter_map(|id| Page::from_id(id)).collect();
                     if !favs.is_empty() {
-                        ui.add_space(6.0);
-                        ui.label(group_title(egui_phosphor::regular::STAR, "Favourites", theme::WARN));
+                        heading(ui, "Favourites");
                         for page in &favs {
-                            if nav_button(ui, current == *page, page.icon(), page.title()) {
+                            if sidebar_row(ui, current == *page, page.icon(), page.title(), 0.0).clicked() {
                                 goto = Some(*page);
                             }
                         }
@@ -923,30 +908,25 @@ impl App {
                         .take(4)
                         .collect();
                     if !recents.is_empty() {
-                        ui.add_space(6.0);
-                        ui.label(group_title(egui_phosphor::regular::CLOCK_COUNTER_CLOCKWISE, "Recent", theme::MUTED));
+                        heading(ui, "Recent");
                         for page in &recents {
-                            if nav_button(ui, current == *page, page.icon(), page.title()) {
+                            if sidebar_row(ui, current == *page, page.icon(), page.title(), 0.0).clicked() {
                                 goto = Some(*page);
                             }
                         }
                     }
-                    ui.add_space(6.0);
+                    heading(ui, "Tools");
                     for cat in Category::ALL {
                         let open = self.open_cat == Some(cat);
-                        let title = group_title(cat.icon(), cat.name(), theme::TEXT);
-                        let resp = egui::CollapsingHeader::new(title)
-                            .id_salt(cat.name())
-                            .open(Some(open))
-                            .show(ui, |ui| {
-                                for page in cat.pages() {
-                                    if nav_button(ui, current == *page, page.icon(), page.title()) {
-                                        goto = Some(*page);
-                                    }
-                                }
-                            });
-                        if resp.header_response.clicked() {
+                        if sidebar_group(ui, open, cat.icon(), cat.name(), theme::MUTED).clicked() {
                             self.open_cat = if open { None } else { Some(cat) };
+                        }
+                        if open {
+                            for page in cat.pages() {
+                                if sidebar_row(ui, current == *page, "", page.title(), theme::S6 + theme::S1).clicked() {
+                                    goto = Some(*page);
+                                }
+                            }
                         }
                     }
                 });
@@ -959,32 +939,28 @@ impl App {
 
     fn status_bar(&mut self, ctx: &egui::Context) {
         egui::TopBottomPanel::bottom("status")
-            .frame(
-                egui::Frame::none()
-                    .fill(theme::SIDEBAR)
-                    .inner_margin(egui::Margin::symmetric(14.0, 7.0)),
-            )
+            .exact_height(36.0)
+            .frame(egui::Frame::none().fill(theme::SIDEBAR).stroke(egui::Stroke::new(1.0_f32, theme::BORDER)).inner_margin(egui::Margin::symmetric(theme::S4, 0.0)))
             .show(ctx, |ui| {
-                ui.horizontal(|ui| {
+                ui.horizontal_centered(|ui| {
                     if self.busy {
-                        ui.spinner();
-                        ui.label(&self.job_name);
+                        ui.add(egui::Spinner::new().size(14.0).color(theme::ACCENT));
+                        ui.label(RichText::new(&self.job_name).size(theme::T_LABEL).color(theme::TEXT));
                         let p = &self.progress;
                         if p.items() > 0 || p.bytes() > 0 {
-                            ui.label(theme::muted(format!(
-                                "{} items, {}",
-                                p.items(),
-                                system::human_bytes(p.bytes())
-                            )));
+                            ui.label(theme::muted(format!("{} items, {}", p.items(), system::human_bytes(p.bytes()))));
                         }
-                        if crate::theme::btn(ui, egui_phosphor::regular::X, "Cancel").clicked() {
+                        if crate::widgets::button_sized(ui, crate::widgets::Kind::Ghost, egui_phosphor::regular::X, "Cancel", 28.0).clicked() {
                             self.progress.cancel();
                         }
                     } else if !self.status.is_empty() {
-                        ui.label(theme::warn_text(&self.status));
+                        ui.label(RichText::new(egui_phosphor::regular::WARNING).color(theme::WARN));
+                        ui.label(RichText::new(&self.status).size(theme::T_LABEL).color(theme::WARN));
                     } else if let Some(n) = &self.upd_notice {
-                        ui.label(theme::ok_text(n));
+                        ui.label(RichText::new(n).size(theme::T_LABEL).color(theme::OK));
                     } else {
+                        let (r, _) = ui.allocate_exact_size(egui::vec2(8.0, 8.0), egui::Sense::hover());
+                        ui.painter().circle_filled(r.center(), 3.5, theme::OK);
                         ui.label(theme::muted("Ready"));
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -1021,10 +997,10 @@ impl App {
                 ui.label(theme::muted("Files in use or without permission are skipped."));
                 ui.add_space(8.0);
                 ui.horizontal(|ui| {
-                    if ui.button(RichText::new("Delete files").color(theme::BAD).strong()).clicked() {
+                    if ui.button(RichText::new("Delete files").color(theme::FIX).strong()).clicked() {
                         run = true;
                     }
-                    if crate::theme::btn(ui, egui_phosphor::regular::X, "Cancel").clicked() {
+                    if crate::widgets::btn(ui, egui_phosphor::regular::X, "Cancel").clicked() {
                         close = true;
                     }
                 });
@@ -1067,10 +1043,16 @@ fn main() -> eframe::Result<()> {
         // Used by CI and by people checking that crash reports work.
         panic!("test crash requested with --test-crash");
     }
+    // Debug builds: KITBAG_WINDOW=1400x900 sets the starting size (used for design screenshots).
+    let size = std::env::var("KITBAG_WINDOW")
+        .ok()
+        .filter(|_| cfg!(debug_assertions))
+        .and_then(|v| v.split_once('x').and_then(|(w, h)| Some([w.parse::<f32>().ok()?, h.parse::<f32>().ok()?])))
+        .unwrap_or([1100.0, 720.0]);
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("Kitbag")
-            .with_inner_size([1100.0, 720.0])
+            .with_inner_size(size)
             .with_min_inner_size([820.0, 520.0])
             .with_icon(window_icon())
             .with_drag_and_drop(true),

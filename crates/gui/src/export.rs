@@ -383,17 +383,17 @@ impl App {
     pub(crate) fn export_bar(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         let Some(text) = self.export_text() else { return };
         ui.add_space(10.0);
-        theme::card(ui, |ui| {
+        crate::widgets::card(ui, |ui| {
             ui.horizontal_wrapped(|ui| {
                 ui.label(theme::muted("Share these results:"));
                 let title = self.page.title();
-                if crate::theme::btn(ui, egui_phosphor::regular::FLOPPY_DISK, "Save as text").clicked() {
+                if crate::widgets::btn(ui, egui_phosphor::regular::FLOPPY_DISK, "Save as text").clicked() {
                     self.export_msg = Some(export::save(title, &text, false));
                 }
-                if crate::theme::btn(ui, egui_phosphor::regular::FLOPPY_DISK, "Save as web page").clicked() {
+                if crate::widgets::btn(ui, egui_phosphor::regular::FLOPPY_DISK, "Save as web page").clicked() {
                     self.export_msg = Some(export::save(title, &text, true));
                 }
-                if crate::theme::btn(ui, egui_phosphor::regular::COPY_SIMPLE, "Copy").clicked() {
+                if crate::widgets::btn(ui, egui_phosphor::regular::COPY_SIMPLE, "Copy").clicked() {
                     ctx.copy_text(format!("Kitbag - {title}\n\n{text}"));
                     self.export_msg = None;
                 }
@@ -404,7 +404,7 @@ impl App {
                     ui.horizontal_wrapped(|ui| {
                         ui.label(theme::ok_text("Saved:"));
                         ui.monospace(p.display().to_string());
-                        if crate::theme::small_btn(ui, egui_phosphor::regular::FOLDER_OPEN, "Show in folder").clicked() {
+                        if crate::widgets::small_btn(ui, egui_phosphor::regular::FOLDER_OPEN, "Show in folder").clicked() {
                             platform::open_in_explorer(&p);
                         }
                     });

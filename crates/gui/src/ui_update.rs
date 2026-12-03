@@ -205,7 +205,7 @@ impl App {
                     if r.clicked() {
                         start = true;
                     }
-                    if !i.page.is_empty() && theme::btn(ui, ic::ARROW_SQUARE_OUT, "Open release page").clicked() {
+                    if !i.page.is_empty() && crate::widgets::btn(ui, ic::ARROW_SQUARE_OUT, "Open release page").clicked() {
                         kitbag_core::platform::open_url(&i.page);
                     }
                 });
@@ -229,7 +229,7 @@ impl App {
                         ui.add(egui::ProgressBar::new(1.0).animate(true));
                     }
                 }
-                if *phase == Phase::Downloading && theme::btn(ui, ic::X, "Cancel").clicked() {
+                if *phase == Phase::Downloading && crate::widgets::btn(ui, ic::X, "Cancel").clicked() {
                     progress.cancel();
                 }
                 ctx.request_repaint_after(std::time::Duration::from_millis(100));
@@ -259,13 +259,13 @@ impl App {
                 ui.label(theme::warn_text(format!("{}  {text}", ic::WARNING)));
                 ui.horizontal(|ui| {
                     if launched.is_some() {
-                        if theme::btn(ui, ic::HOURGLASS, "Keep waiting").clicked() {
+                        if crate::widgets::btn(ui, ic::HOURGLASS, "Keep waiting").clicked() {
                             wait_more = true;
                         }
-                        if theme::btn(ui, ic::ARROW_COUNTER_CLOCKWISE, "Go back to the previous version").clicked() {
+                        if crate::widgets::btn(ui, ic::ARROW_COUNTER_CLOCKWISE, "Go back to the previous version").clicked() {
                             restore = true;
                         }
-                    } else if theme::btn(ui, ic::X, "Close").clicked() {
+                    } else if crate::widgets::btn(ui, ic::X, "Close").clicked() {
                         dismiss_failed = true;
                     }
                 });
@@ -273,16 +273,16 @@ impl App {
             UpdState::Failed { text, needs_admin } => {
                 ui.label(theme::warn_text(format!("{}  {text}", ic::WARNING)));
                 ui.horizontal(|ui| {
-                    if *needs_admin && theme::btn(ui, ic::SHIELD_CHECK, "Restart as administrator").clicked() {
+                    if *needs_admin && crate::widgets::btn(ui, ic::SHIELD_CHECK, "Restart as administrator").clicked() {
                         admin = true;
                     }
-                    if theme::btn(ui, ic::ARROW_CLOCKWISE, "Retry").clicked() {
+                    if crate::widgets::btn(ui, ic::ARROW_CLOCKWISE, "Retry").clicked() {
                         start = true;
                     }
-                    if !i.page.is_empty() && theme::btn(ui, ic::ARROW_SQUARE_OUT, "Open release page").clicked() {
+                    if !i.page.is_empty() && crate::widgets::btn(ui, ic::ARROW_SQUARE_OUT, "Open release page").clicked() {
                         kitbag_core::platform::open_url(&i.page);
                     }
-                    if theme::btn(ui, ic::X, "Later").clicked() {
+                    if crate::widgets::btn(ui, ic::X, "Later").clicked() {
                         dismiss_failed = true;
                     }
                 });

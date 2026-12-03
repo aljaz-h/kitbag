@@ -4,10 +4,10 @@ use kitbag_core::{password, subnet};
 
 impl App {
     pub(crate) fn ui_util_hash(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
-        theme::card(ui, |ui| {
+        crate::widgets::card(ui, |ui| {
             ui.label(theme::muted("Type or paste a path, or drag and drop a file onto this window."));
             ui.horizontal(|ui| {
-                crate::theme::named(ui.add(egui::TextEdit::singleline(&mut self.hash_path).desired_width(ui.available_width() - 90.0)), "File to hash");
+                crate::widgets::named(ui.add(egui::TextEdit::singleline(&mut self.hash_path).desired_width(ui.available_width() - 90.0)), "File to hash");
                 if self.run_button(ui, "Hash") {
                     self.start_hash(ctx);
                 }
@@ -16,19 +16,19 @@ impl App {
         let mut copy: Option<String> = None;
         match &self.hash_result {
             Some(Ok(h)) => {
-                theme::card(ui, |ui| {
+                crate::widgets::card(ui, |ui| {
                     ui.label(theme::muted("SHA-256"));
                     ui.label(RichText::new(&h.sha256).monospace());
                     ui.label(theme::muted("MD5"));
                     ui.label(RichText::new(&h.md5).monospace());
                     ui.label(theme::muted(format!("{} bytes", h.size)));
-                    if crate::theme::btn(ui, egui_phosphor::regular::COPY_SIMPLE, "Copy SHA-256").clicked() {
+                    if crate::widgets::btn(ui, egui_phosphor::regular::COPY_SIMPLE, "Copy SHA-256").clicked() {
                         copy = Some(h.sha256.clone());
                     }
                 });
             }
             Some(Err(e)) => {
-                theme::card(ui, |ui| {
+                crate::widgets::card(ui, |ui| {
                     ui.label(theme::bad_text(e));
                 });
             }
@@ -40,10 +40,10 @@ impl App {
     }
 
     pub(crate) fn ui_util_subnet(&mut self, ui: &mut egui::Ui) {
-        theme::card(ui, |ui| {
-            crate::theme::named(ui.add(egui::TextEdit::singleline(&mut self.cidr).desired_width(260.0).hint_text("192.168.1.10/24")), "Network address and prefix");
+        crate::widgets::card(ui, |ui| {
+            crate::widgets::named(ui.add(egui::TextEdit::singleline(&mut self.cidr).desired_width(260.0).hint_text("192.168.1.10/24")), "Network address and prefix");
         });
-        theme::card(ui, |ui| match subnet::calculate(&self.cidr) {
+        crate::widgets::card(ui, |ui| match subnet::calculate(&self.cidr) {
             Ok(s) => {
                 ui.label(RichText::new(s.to_text()).monospace());
             }
@@ -55,11 +55,11 @@ impl App {
 
     pub(crate) fn ui_util_pass(&mut self, ui: &mut egui::Ui) {
         let mut copy: Option<String> = None;
-        theme::card(ui, |ui| {
+        crate::widgets::card(ui, |ui| {
             ui.add(egui::Slider::new(&mut self.pw_len, 8..=64).text("Length"));
             ui.checkbox(&mut self.pw_symbols, "Include symbols");
             ui.horizontal(|ui| {
-                if crate::theme::btn(ui, egui_phosphor::regular::KEY, "Generate").clicked() {
+                if crate::widgets::btn(ui, egui_phosphor::regular::KEY, "Generate").clicked() {
                     self.pw_out = password::generate(self.pw_len, self.pw_symbols).unwrap_or_default();
                 }
                 if ui.button("Copy").clicked() {
@@ -76,7 +76,7 @@ impl App {
 
     pub(crate) fn ui_util_report(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         let mut copy: Option<String> = None;
-        theme::card(ui, |ui| {
+        crate::widgets::card(ui, |ui| {
             ui.horizontal(|ui| {
                 if self.run_button(ui, "Generate report") {
                     self.start_report(ctx);
@@ -87,7 +87,7 @@ impl App {
             });
             if !self.report_text.is_empty() {
                 ui.horizontal(|ui| {
-                    crate::theme::named(ui.add(egui::TextEdit::singleline(&mut self.report_path).desired_width(ui.available_width() - 90.0)), "Report file path");
+                    crate::widgets::named(ui.add(egui::TextEdit::singleline(&mut self.report_path).desired_width(ui.available_width() - 90.0)), "Report file path");
                     if ui.button("Save").clicked() {
                         self.status = match std::fs::write(&self.report_path, &self.report_text) {
                             Ok(()) => format!("Saved to {}", self.report_path),
@@ -98,7 +98,7 @@ impl App {
             }
         });
         if !self.report_text.is_empty() {
-            theme::card(ui, |ui| {
+            crate::widgets::card(ui, |ui| {
                 ui.add(
                     egui::TextEdit::multiline(&mut self.report_text)
                         .font(egui::TextStyle::Monospace)

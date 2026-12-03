@@ -15,7 +15,7 @@ impl App {
             tile(&mut cols[0], &format!("{}  Computer", egui_phosphor::regular::MONITOR), &s.hostname, &s.os);
             tile(&mut cols[1], &format!("{}  Uptime", egui_phosphor::regular::CLOCK), &human_duration(s.uptime_secs), "since last restart");
             tile(&mut cols[2], &format!("{}  Processor", egui_phosphor::regular::CPU), &format!("{} cores", s.cpu_cores), &s.cpu_brand);
-            theme::card(&mut cols[3], |ui| {
+            crate::widgets::card(&mut cols[3], |ui| {
                 ui.set_min_height(TILE_HEIGHT);
                 ui.label(theme::muted(format!("{}  Memory", egui_phosphor::regular::MEMORY)));
                 ui.label(RichText::new(format!("{:.0}% used", mem_frac * 100.0)).size(18.0).strong());
@@ -25,13 +25,13 @@ impl App {
         });
 
         // ---- health summary ----
-        theme::section(ui, "Health");
+        crate::widgets::section(ui, "Health");
         self.health_summary(ui, ctx);
 
         // ---- volumes ----
-        theme::section(ui, "Volumes");
+        crate::widgets::section(ui, "Volumes");
         for v in self.volumes.clone() {
-            theme::card(ui, |ui| {
+            crate::widgets::card(ui, |ui| {
                 ui.horizontal(|ui| {
                     ui.label(RichText::new(&v.mount).strong());
                     ui.label(theme::muted(format!(
@@ -50,7 +50,7 @@ impl App {
         }
 
         // ---- quick actions ----
-        theme::section(ui, "Quick actions");
+        crate::widgets::section(ui, "Quick actions");
         ui.horizontal_wrapped(|ui| {
             if self.run_button(ui, "Run network doctor") {
                 self.go(Page::NetDoctor);
@@ -75,7 +75,7 @@ impl App {
 }
 
 fn tile(ui: &mut egui::Ui, label: &str, value: &str, sub: &str) {
-    theme::card(ui, |ui| {
+    crate::widgets::card(ui, |ui| {
         ui.set_min_height(TILE_HEIGHT);
         ui.label(theme::muted(label));
         ui.label(RichText::new(value).size(18.0).strong());
@@ -85,7 +85,7 @@ fn tile(ui: &mut egui::Ui, label: &str, value: &str, sub: &str) {
 
 fn bar_color(frac: f32) -> egui::Color32 {
     if frac > 0.9 {
-        theme::BAD
+        theme::FIX
     } else if frac > 0.75 {
         theme::WARN
     } else {

@@ -11,7 +11,7 @@ use kitbag_core::{platform, policy};
 
 pub fn outcome_style(o: Outcome) -> (&'static str, Color32, f64) {
     match o {
-        Outcome::Fail => ("FAIL", theme::BAD, 0.0),
+        Outcome::Fail => ("FAIL", theme::FIX, 0.0),
         Outcome::Unknown => ("UNKNOWN", theme::WARN, 1.0),
         Outcome::Pass => ("PASS", theme::OK, 2.0),
         Outcome::NotApplicable => ("N/A", theme::MUTED, 3.0),
@@ -40,7 +40,7 @@ impl App {
     }
 
     pub(crate) fn admin_button(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
-        if cfg!(windows) && !self.is_admin && crate::theme::btn(ui, ic::SHIELD_STAR, "Restart as administrator").clicked() {
+        if cfg!(windows) && !self.is_admin && crate::widgets::btn(ui, ic::SHIELD_STAR, "Restart as administrator").clicked() {
             self.restart_as_admin(ctx);
         }
     }
@@ -50,7 +50,7 @@ impl App {
         if !cfg!(windows) || self.is_admin || !kitbag_core::selfcheck::page_needs_admin(&self.page.id()) {
             return;
         }
-        theme::card(ui, |ui| {
+        crate::widgets::card(ui, |ui| {
             ui.horizontal(|ui| {
                 ui.label(theme::muted(format!("{}  Some results on this page need administrator rights.", ic::INFO)));
                 self.admin_button(ui, ctx);
@@ -64,7 +64,7 @@ impl App {
             return false;
         }
         let by = policy::current().source(policy::READ_ONLY).unwrap_or("policy").to_string();
-        theme::card(ui, |ui| {
+        crate::widgets::card(ui, |ui| {
             ui.label(theme::warn_text(format!("{}  Read-only mode is on ({by}). Changes are blocked; looking is still allowed.", ic::LOCK)));
         });
         true
@@ -72,7 +72,7 @@ impl App {
 
     pub(crate) fn ui_compliance(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         let managed = policy::current().is_managed(policy::BASELINE_PATH);
-        theme::card(ui, |ui| {
+        crate::widgets::card(ui, |ui| {
             ui.horizontal(|ui| {
                 if self.run_button(ui, "Check this PC") {
                     let path = (!self.baseline_path.trim().is_empty() && !managed).then(|| std::path::PathBuf::from(self.baseline_path.trim()));
@@ -89,7 +89,7 @@ impl App {
             ui.add_space(4.0);
             ui.horizontal(|ui| {
                 ui.label(theme::muted("Baseline file (optional)"));
-                crate::theme::named(ui.add_enabled(!managed, egui::TextEdit::singleline(&mut self.baseline_path).desired_width(360.0).hint_text("built-in \"Kitbag standard\"")), "Baseline file path");
+                crate::widgets::named(ui.add_enabled(!managed, egui::TextEdit::singleline(&mut self.baseline_path).desired_width(360.0).hint_text("built-in \"Kitbag standard\"")), "Baseline file path");
                 if managed {
                     ui.label(theme::muted("Set by your organisation"));
                 }
@@ -98,7 +98,7 @@ impl App {
         });
         if self.is_admin || !cfg!(windows) {
         } else {
-            theme::card(ui, |ui| {
+            crate::widgets::card(ui, |ui| {
                 ui.horizontal(|ui| {
                     ui.label(theme::muted(format!("{}  BitLocker, TPM and a few other checks need administrator rights.", ic::INFO)));
                     self.admin_button(ui, ctx);
@@ -113,7 +113,7 @@ impl App {
                 let c = r.counts();
                 tile_row(ui, &[
                     ("PASSED", c.pass.to_string(), "", theme::OK),
-                    ("FAILED", c.fail.to_string(), "", if c.fail > 0 { theme::BAD } else { theme::OK }),
+                    ("FAILED", c.fail.to_string(), "", if c.fail > 0 { theme::FIX } else { theme::OK }),
                     ("COULD NOT CHECK", c.unknown.to_string(), "", if c.unknown > 0 { theme::WARN } else { theme::OK }),
                     ("NOT APPLICABLE", c.not_applicable.to_string(), "", theme::MUTED),
                 ]);
@@ -129,12 +129,12 @@ impl App {
                             Cell::chip(label, color).sort_by(SortKey::Num(rank)),
                             Cell::text(x.severity.clone()).sort_by(SortKey::Num(severity_rank(&x.severity))),
                             Cell::text(x.title.clone()).strong(),
-                            Cell::text(x.observed.clone()).color(if x.outcome == Outcome::Fail { theme::BAD } else { theme::MUTED }),
+                            Cell::text(x.observed.clone()).color(if x.outcome == Outcome::Fail { theme::FIX } else { theme::MUTED }),
                         ]
                     })
                     .collect();
-                theme::section(ui, "Rules");
-                theme::card(ui, |ui| {
+                crate::widgets::section(ui, "Rules");
+                crate::widgets::card(ui, |ui| {
                     self.table(ui, "compliance_rules", &[col("Result"), col("Severity"), col_w("Rule", 52), col_w("Measured", 60)], &rows, true);
                 });
                 let fact_rows: Vec<Vec<Cell>> = r
@@ -149,12 +149,12 @@ impl App {
                         vec![Cell::text(f.label.clone()).strong(), Cell::text(f.shown()), Cell::chip(label, color)]
                     })
                     .collect();
-                theme::section(ui, "Everything that was measured");
-                theme::card(ui, |ui| {
+                crate::widgets::section(ui, "Everything that was measured");
+                crate::widgets::card(ui, |ui| {
                     self.table(ui, "compliance_facts", &[col_w("What", 52), col_w("Value", 70), col("State")], &fact_rows, false);
                 });
                 ui.horizontal(|ui| {
-                    if crate::theme::btn(ui, ic::FLOPPY_DISK, "Save JSON copy").clicked() {
+                    if crate::widgets::btn(ui, ic::FLOPPY_DISK, "Save JSON copy").clicked() {
                         let dir = kitbag_core::export::reports_dir();
                         let file = dir.join(r.file_name());
                         self.status = match std::fs::write(&file, serde_json::to_string_pretty(&r).unwrap_or_default()) {

@@ -26,7 +26,7 @@ fn heat_color(h: Heat) -> Color32 {
     match h {
         Heat::Cool => theme::OK,
         Heat::Warm => theme::WARN,
-        Heat::Hot => theme::BAD,
+        Heat::Hot => theme::FIX,
     }
 }
 
@@ -87,7 +87,7 @@ impl App {
             Err(_) => (None, HashMap::new()),
         };
         let Some(report) = report else {
-            theme::card(ui, |ui| {
+            crate::widgets::card(ui, |ui| {
                 ui.label(theme::muted("Reading sensors..."));
             });
             ctx.request_repaint_after(Duration::from_millis(500));
@@ -121,8 +121,8 @@ impl App {
             if rows.is_empty() {
                 continue;
             }
-            theme::section(ui, k.label());
-            theme::card(ui, |ui| {
+            crate::widgets::section(ui, k.label());
+            crate::widgets::card(ui, |ui| {
                 ui.horizontal(|ui| {
                     ui.label(RichText::new(kind_icon(k)).size(18.0).color(theme::ACCENT));
                     ui.label(theme::muted(format!("{} sensor{}", rows.len(), if rows.len() == 1 { "" } else { "s" })));
@@ -151,7 +151,7 @@ impl App {
         }
 
         for n in &report.notes {
-            theme::card(ui, |ui| {
+            crate::widgets::card(ui, |ui| {
                 ui.label(theme::muted(format!("{}  {n}", ic::INFO)));
             });
         }

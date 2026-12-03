@@ -2,7 +2,7 @@
 //! to reverse. Numbers sort as numbers (sizes, ports, PIDs), not as text.
 
 use crate::theme;
-use eframe::egui::{self, Color32, RichText};
+use eframe::egui::{self, Color32};
 use std::cmp::Ordering;
 
 #[derive(Clone, Debug)]
@@ -112,33 +112,91 @@ fn shorten(s: &str, max: usize) -> String {
     }
 }
 
-/// Draw the table. `show_filter` adds a filter box above it.
+/// Draw the table: full width, 44 pt rows, muted header, thin dividers, sortable columns,
+/// numbers right-aligned, long text cut with the full value on hover. Right-click a row to copy it.
+/// `show_filter` adds a filter box above it.
 pub fn data_table(ui: &mut egui::Ui, id: &str, st: &mut TableState, cols: &[Col], rows: &[Vec<Cell>], show_filter: bool) {
+    use crate::widgets::{self, Tip};
+    use theme::{font, font_mono, font_semibold, S3, T_BODY, T_LABEL, T_MONO};
     const MAX_ROWS: usize = 1500;
     if show_filter {
         ui.horizontal(|ui| {
-            ui.label(egui::RichText::new(egui_phosphor::regular::FUNNEL).color(theme::MUTED));
-            crate::theme::named(ui.add(egui::TextEdit::singleline(&mut st.filter).hint_text("Filter...").desired_width(220.0)), "Filter the table");
-            if !st.filter.is_empty() && crate::theme::icon_button(ui, egui_phosphor::regular::X, "Clear filter").clicked() {
+            widgets::input_w(ui, &mut st.filter, &format!("{}  Filter rows", egui_phosphor::regular::FUNNEL), "Filter the table", 280.0);
+            if !st.filter.is_empty() && widgets::icon_button(ui, egui_phosphor::regular::X, "Clear filter").clicked() {
                 st.filter.clear();
             }
         });
-        ui.add_space(4.0);
     }
     let order = arrange(rows, st);
-    egui::ScrollArea::horizontal().id_salt(("scroll", id)).auto_shrink([false, true]).show(ui, |ui| {
-    egui::Grid::new(id).striped(true).num_columns(cols.len()).spacing([18.0, 6.0]).show(ui, |ui| {
-        for (i, c) in cols.iter().enumerate() {
-            let arrow = match st.sort {
-                Some((sc, true)) if sc == i => format!(" {}", egui_phosphor::regular::CARET_UP),
-                Some((sc, false)) if sc == i => format!(" {}", egui_phosphor::regular::CARET_DOWN),
-                _ => String::new(),
+    let painter = ui.painter().clone();
+    let measure = |t: &str, f: egui::FontId| painter.layout_no_wrap(t.to_string(), f, Color32::WHITE).size().x;
+    let mut widths: Vec<f32> = cols.iter().map(|c| measure(c.title, font_semibold(T_LABEL)) + 18.0).collect();
+    let mut numeric = vec![true; cols.len()];
+    for &ri in order.iter().take(300) {
+        for (ci, cell) in rows[ri].iter().enumerate().take(cols.len()) {
+            let shown = shorten(&cell.text, cols[ci].max_chars);
+            let w = if cell.chip {
+                let (icon, word) = widgets::status_words(&shown, cell.color.unwrap_or(theme::MUTED));
+                widgets::pill_width(&painter, icon, &word)
+            } else if cell.mono {
+                measure(&shown, font_mono(T_MONO))
+            } else {
+                measure(&shown, font(T_BODY))
             };
+            widths[ci] = widths[ci].max(w);
+            if !matches!(cell.key, SortKey::Num(_)) || cell.chip {
+                numeric[ci] = false;
+            }
+        }
+    }
+    if rows.is_empty() {
+        numeric.iter_mut().for_each(|n| *n = false);
+    }
+    for w in widths.iter_mut() {
+        *w += 2.0 * S3;
+    }
+    let avail = ui.available_width();
+    let total: f32 = widths.iter().sum();
+    if total < avail && total > 0.0 {
+        // Full width: share the spare room among the text columns.
+        let text_total: f32 = widths.iter().zip(&numeric).filter(|(_, n)| !**n).map(|(w, _)| *w).sum();
+        let extra = avail - total;
+        for (w, n) in widths.iter_mut().zip(&numeric) {
+            if text_total > 0.0 {
+                if !*n {
+                    *w += extra * (*w / text_total);
+                }
+            } else {
+                *w += extra / cols.len() as f32;
+            }
+        }
+    }
+    let total: f32 = widths.iter().sum::<f32>().max(avail.min(200.0));
+    let base_id = ui.make_persistent_id(id);
+    egui::ScrollArea::horizontal().id_salt(("scroll", id)).auto_shrink([false, true]).show(ui, |ui| {
+        ui.spacing_mut().item_spacing.y = 0.0;
+        // Header
+        let (hr, _) = ui.allocate_exact_size(egui::vec2(total, 36.0), egui::Sense::hover());
+        let mut x = hr.left();
+        for (i, c) in cols.iter().enumerate() {
+            let cr = egui::Rect::from_min_size(egui::pos2(x, hr.top()), egui::vec2(widths[i], hr.height()));
+            x += widths[i];
+            let resp = ui.interact(cr, base_id.with(("h", i)), egui::Sense::click());
+            resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, format!("Sort by {}", c.title)));
             let active = matches!(st.sort, Some((sc, _)) if sc == i);
-            let text = RichText::new(format!("{}{}", c.title, arrow)).strong().color(if active { theme::ACCENT } else { theme::MUTED });
-            let r = ui.add(egui::Label::new(text).sense(egui::Sense::click()));
-            r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, format!("Sort by {}", c.title)));
-            if r.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+            let arrow = match st.sort {
+                Some((sc, true)) if sc == i => egui_phosphor::regular::CARET_UP,
+                Some((sc, false)) if sc == i => egui_phosphor::regular::CARET_DOWN,
+                _ => "",
+            };
+            let color = if active { theme::LINK } else if resp.hovered() { theme::TEXT } else { theme::MUTED };
+            let text = format!("{}{}{}", c.title, if arrow.is_empty() { "" } else { " " }, arrow);
+            let (pos, align) = if numeric[i] { (cr.right_center() - egui::vec2(S3, 0.0), egui::Align2::RIGHT_CENTER) } else { (cr.left_center() + egui::vec2(S3, 0.0), egui::Align2::LEFT_CENTER) };
+            ui.painter_at(cr).text(pos, align, text, font_semibold(T_LABEL), color);
+            if resp.has_focus() {
+                ui.painter().rect_stroke(cr.shrink(1.0), 4.0, egui::Stroke::new(theme::FOCUS_W, theme::ACCENT));
+            }
+            if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                 st.sort = match st.sort {
                     Some((sc, true)) if sc == i => Some((i, false)),
                     Some((sc, false)) if sc == i => None,
@@ -146,40 +204,51 @@ pub fn data_table(ui: &mut egui::Ui, id: &str, st: &mut TableState, cols: &[Col]
                 };
             }
         }
-        ui.end_row();
+        ui.painter().hline(hr.x_range(), hr.bottom(), egui::Stroke::new(1.0_f32, theme::BORDER));
         for &ri in order.iter().take(MAX_ROWS) {
-            for (ci, cell) in rows[ri].iter().enumerate() {
-                let max = cols.get(ci).map(|c| c.max_chars).unwrap_or(48);
-                let shown = shorten(&cell.text, max);
-                let resp = if cell.chip {
-                    let color = cell.color.unwrap_or(theme::MUTED);
-                    egui::Frame::none()
-                        .fill(color.gamma_multiply(0.18))
-                        .rounding(egui::Rounding::same(4.0))
-                        .inner_margin(egui::Margin::symmetric(7.0, 1.0))
-                        .show(ui, |ui| ui.label(RichText::new(&shown).small().strong().color(color)))
-                        .response
+            let (rr, resp) = ui.allocate_exact_size(egui::vec2(total, theme::CONTROL_H), egui::Sense::click());
+            if !ui.is_rect_visible(rr) {
+                continue;
+            }
+            let row = &rows[ri];
+            if resp.hovered() {
+                ui.painter().rect_filled(rr, 0.0, theme::RAISED.gamma_multiply(0.6));
+            }
+            let mut x = rr.left();
+            for (ci, cell) in row.iter().enumerate().take(cols.len()) {
+                let cr = egui::Rect::from_min_size(egui::pos2(x, rr.top()), egui::vec2(widths[ci], rr.height()));
+                x += widths[ci];
+                let shown = shorten(&cell.text, cols[ci].max_chars);
+                let p = ui.painter_at(cr.shrink2(egui::vec2(2.0, 0.0)));
+                if cell.chip {
+                    let fg = cell.color.unwrap_or(theme::MUTED);
+                    let (icon, word) = widgets::status_words(&shown, fg);
+                    widgets::paint_pill(&p, cr.left_center() + egui::vec2(S3, 0.0), icon, &word, fg, widgets::bg_for(fg));
                 } else {
-                    let mut t = RichText::new(&shown);
-                    if let Some(c) = cell.color {
-                        t = t.color(c);
-                    }
-                    if cell.strong {
-                        t = t.strong();
-                    }
-                    if cell.mono {
-                        t = t.monospace();
-                    }
-                    ui.label(t)
-                };
-                if shown != cell.text {
-                    resp.on_hover_text(&cell.text);
+                    let f = if cell.mono { font_mono(T_MONO) } else if cell.strong { font_semibold(T_BODY) } else { font(T_BODY) };
+                    let color = cell.color.unwrap_or(theme::TEXT);
+                    let (pos, align) = if numeric[ci] { (cr.right_center() - egui::vec2(S3, 0.0), egui::Align2::RIGHT_CENTER) } else { (cr.left_center() + egui::vec2(S3, 0.0), egui::Align2::LEFT_CENTER) };
+                    p.text(pos, align, &shown, f, color);
+                }
+                if shown != cell.text && resp.hover_pos().is_some_and(|h| cr.contains(h)) {
+                    ui.interact(cr, base_id.with(("c", ri, ci)), egui::Sense::hover()).tip(cell.text.clone());
                 }
             }
-            ui.end_row();
+            ui.painter().hline(rr.x_range(), rr.bottom(), egui::Stroke::new(1.0_f32, theme::BORDER));
+            let line = row.iter().map(|c| c.text.as_str()).collect::<Vec<_>>().join("\t");
+            resp.context_menu(|ui| {
+                if widgets::menu_item(ui, "Copy row", "", false).clicked() {
+                    ui.ctx().copy_text(line.clone());
+                }
+                if let Some(first) = row.first() {
+                    if widgets::menu_item(ui, &format!("Copy \"{}\"", widgets::truncate(&first.text, 28)), "", false).clicked() {
+                        ui.ctx().copy_text(first.text.clone());
+                    }
+                }
+            });
         }
     });
-    });
+    ui.add_space(theme::S2);
     if order.len() > MAX_ROWS {
         ui.label(theme::muted(format!("Showing the first {MAX_ROWS} of {} rows. Use the filter to narrow it down.", order.len())));
     } else if show_filter && order.len() != rows.len() {

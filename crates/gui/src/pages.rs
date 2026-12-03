@@ -166,6 +166,8 @@ pub enum Page {
     HealthCheck,
     Settings,
     About,
+    /// Every widget in every state (debug builds only).
+    Gallery,
     DiagSlow,
     DiagCrashes,
     DiagReliability,
@@ -202,6 +204,7 @@ impl Page {
             Page::HealthCheck => "Full health check",
             Page::Settings => "Settings",
             Page::About => "About Kitbag",
+            Page::Gallery => "Component gallery",
             Page::DiagSlow => "Why is this PC slow?",
             Page::DiagCrashes => "Crashes & blue screens",
             Page::DiagReliability => "Reliability history",
@@ -285,6 +288,7 @@ impl Page {
             Page::HealthCheck => i::HEART_STRAIGHT,
             Page::Settings => i::GEAR,
             Page::About => i::INFO,
+            Page::Gallery => i::SQUARES_FOUR,
             Page::DiagSlow => i::GAUGE,
             Page::DiagCrashes => i::BUG,
             Page::DiagReliability => i::CLOCK_COUNTER_CLOCKWISE,
@@ -352,6 +356,7 @@ impl Page {
             Page::HealthCheck => "One pass over storage, memory, security, updates, battery, start-up, services and errors.",
             Page::Settings => "Text size, contrast, start page and where Kitbag keeps its files.",
             Page::About => "Version, licence, credits and privacy.",
+            Page::Gallery => "Every component and state, for checking the design. Debug builds only.",
             Page::DiagSlow => "Checks processor, memory, disk, heat, power plan and start-up load together and names the likely cause.",
             Page::DiagCrashes => "Reads blue-screen codes, crash dumps and application crashes and says what they usually mean.",
             Page::DiagReliability => "A day-by-day view of failures and installs, linking problems to what changed just before.",
@@ -394,7 +399,7 @@ impl Page {
     }
 
     pub fn all() -> Vec<Page> {
-        std::iter::once(Page::Home).chain(Category::ALL.iter().flat_map(|c| c.pages().iter().copied())).chain([Page::Settings, Page::About]).collect()
+        std::iter::once(Page::Home).chain(Category::ALL.iter().flat_map(|c| c.pages().iter().copied())).chain([Page::Settings, Page::About]).chain(cfg!(debug_assertions).then_some(Page::Gallery)).collect()
     }
 
     pub fn from_id(id: &str) -> Option<Page> {

@@ -8,13 +8,13 @@ use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 fn note(ui: &mut egui::Ui, text: &str) {
-    theme::card(ui, |ui| {
+    crate::widgets::card(ui, |ui| {
         ui.label(theme::muted(text));
     });
 }
 
 fn error_card(ui: &mut egui::Ui, e: &str) {
-    theme::card(ui, |ui| {
+    crate::widgets::card(ui, |ui| {
         ui.label(theme::warn_text(e));
     });
 }
@@ -30,9 +30,9 @@ impl App {
             Some(Ok(v)) => {
                 let bad = v.iter().filter(|c| c.status == Status::Bad).count();
                 let warn = v.iter().filter(|c| c.status == Status::Warning).count();
-                theme::card(ui, |ui| {
+                crate::widgets::card(ui, |ui| {
                     let (txt, col) = if bad > 0 {
-                        (format!("{bad} problem(s) need attention"), theme::BAD)
+                        (format!("{bad} problem(s) need attention"), theme::FIX)
                     } else if warn > 0 {
                         (format!("{warn} item(s) worth a look"), theme::WARN)
                     } else {
@@ -41,11 +41,11 @@ impl App {
                     ui.label(RichText::new(txt).size(18.0).strong().color(col));
                 });
                 for c in v {
-                    theme::card(ui, |ui| {
+                    crate::widgets::card(ui, |ui| {
                         let (tag, col) = match c.status {
                             Status::Good => ("OK", theme::OK),
                             Status::Warning => ("CHECK", theme::WARN),
-                            Status::Bad => ("FIX", theme::BAD),
+                            Status::Bad => ("FIX", theme::FIX),
                             Status::Unknown => ("?", theme::MUTED),
                         };
                         ui.horizontal(|ui| {
@@ -69,7 +69,7 @@ impl App {
             Some(Err(e)) => error_card(ui, e),
             Some(Ok(r)) => {
                 for a in &r.accounts {
-                    theme::card(ui, |ui| {
+                    crate::widgets::card(ui, |ui| {
                         ui.horizontal(|ui| {
                             ui.label(RichText::new(&a.name).strong());
                             if a.is_admin {
@@ -87,8 +87,8 @@ impl App {
                     });
                 }
                 if !r.other_admins.is_empty() {
-                    theme::section(ui, "Other administrators");
-                    theme::card(ui, |ui| {
+                    crate::widgets::section(ui, "Other administrators");
+                    crate::widgets::card(ui, |ui| {
                         for o in &r.other_admins {
                             ui.label(o);
                         }
@@ -107,12 +107,12 @@ impl App {
             Some(Err(e)) => error_card(ui, e),
             Some(Ok(r)) => {
                 if r.problems.is_empty() {
-                    theme::card(ui, |ui| {
+                    crate::widgets::card(ui, |ui| {
                         ui.label(theme::ok_text("No devices report a problem."));
                     });
                 }
                 for p in &r.problems {
-                    theme::card(ui, |ui| {
+                    crate::widgets::card(ui, |ui| {
                         ui.horizontal(|ui| {
                             ui.label(RichText::new(&p.name).strong());
                             ui.label(theme::muted(format!("{}  |  error code {}", p.class, p.code)));
@@ -120,9 +120,9 @@ impl App {
                         ui.label(&p.explanation);
                     });
                 }
-                theme::section(ui, "Oldest installed drivers");
+                crate::widgets::section(ui, "Oldest installed drivers");
                 ui.label(theme::muted("Age alone is not a fault; old drivers are worth a look when a device misbehaves."));
-                theme::card(ui, |ui| {
+                crate::widgets::card(ui, |ui| {
                     egui::Grid::new("drvgrid").num_columns(4).spacing([18.0, 4.0]).striped(true).show(ui, |ui| {
                         for h in ["Date", "Device", "Version", "Maker"] {
                             ui.label(theme::muted(h));
@@ -151,7 +151,7 @@ impl App {
             Some(Ok(v)) if v.is_empty() => note(ui, "No printers are installed."),
             Some(Ok(v)) => {
                 for p in v {
-                    theme::card(ui, |ui| {
+                    crate::widgets::card(ui, |ui| {
                         ui.horizontal(|ui| {
                             ui.label(RichText::new(&p.name).strong());
                             if p.is_default {
@@ -176,7 +176,7 @@ impl App {
     }
 
     pub(crate) fn ui_sys_software(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
-        theme::card(ui, |ui| {
+        crate::widgets::card(ui, |ui| {
             ui.horizontal(|ui| {
                 if self.run_button(ui, "List installed programs") {
                     self.spawn(ctx, "Reading installed programs", |_| Msg::Programs(kitbag_core::software::installed()));
@@ -184,7 +184,7 @@ impl App {
                 if self.run_button(ui, "Check for updates") {
                     self.spawn(ctx, "Checking for updates (winget)", |_| Msg::Updates(kitbag_core::software::updates()));
                 }
-                crate::theme::named(ui.add(egui::TextEdit::singleline(&mut self.software_filter).hint_text("Filter by name...").desired_width(200.0)), "Filter software by name");
+                crate::widgets::named(ui.add(egui::TextEdit::singleline(&mut self.software_filter).hint_text("Filter by name...").desired_width(200.0)), "Filter software by name");
             });
             ui.label(theme::muted("Update check uses winget and can take up to a minute. Kitbag only lists updates; it does not install anything."));
         });
@@ -193,13 +193,13 @@ impl App {
             Some(Err(e)) => error_card(ui, &e),
             Some(Ok(v)) if v.is_empty() => note(ui, "Everything winget knows about is up to date."),
             Some(Ok(v)) => {
-                theme::section(ui, &format!("Updates available ({})", v.len()));
+                crate::widgets::section(ui, &format!("Updates available ({})", v.len()));
                 let rows: Vec<Vec<Cell>> = v
                     .iter()
                     .filter(|x| f.is_empty() || x.name.to_lowercase().contains(&f))
                     .map(|x| vec![Cell::text(x.name.clone()).strong(), Cell::text(x.current.clone()).color(theme::MUTED), Cell::text(x.available.clone()).color(theme::OK), Cell::text(x.source.clone()).color(theme::MUTED)])
                     .collect();
-                theme::card(ui, |ui| {
+                crate::widgets::card(ui, |ui| {
                     self.table(ui, "updtable", &[col_w("Program", 44), col("Installed"), col("Available"), col("Source")], &rows, false);
                 });
             }
@@ -209,7 +209,7 @@ impl App {
             Some(Err(e)) => error_card(ui, &e),
             Some(Ok(v)) => {
                 let shown: Vec<_> = v.iter().filter(|p| f.is_empty() || p.name.to_lowercase().contains(&f)).collect();
-                theme::section(ui, &format!("Installed programs ({} of {})", shown.len(), v.len()));
+                crate::widgets::section(ui, &format!("Installed programs ({} of {})", shown.len(), v.len()));
                 let rows: Vec<Vec<Cell>> = shown
                     .iter()
                     .map(|p| {
@@ -222,7 +222,7 @@ impl App {
                         ]
                     })
                     .collect();
-                theme::card(ui, |ui| {
+                crate::widgets::card(ui, |ui| {
                     self.table(ui, "progtable", &[col_w("Program", 44), col_w("Version", 18), col_w("Publisher", 30), col("Installed"), col("Size")], &rows, false);
                 });
             }
@@ -267,9 +267,9 @@ impl App {
 
     pub(crate) fn ui_net_ping(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         let running = self.ping_running.load(Ordering::Relaxed);
-        theme::card(ui, |ui| {
+        crate::widgets::card(ui, |ui| {
             ui.horizontal(|ui| {
-                crate::theme::named(ui.add_enabled(!running, egui::TextEdit::singleline(&mut self.ping_host).desired_width(260.0)), "Host to ping");
+                crate::widgets::named(ui.add_enabled(!running, egui::TextEdit::singleline(&mut self.ping_host).desired_width(260.0)), "Host to ping");
                 if !running {
                     if ui.button(RichText::new(format!("{}  Start", egui_phosphor::regular::PLAY)).strong()).clicked() {
                         self.start_ping(ctx);
@@ -285,16 +285,16 @@ impl App {
             return;
         }
         let st = kitbag_core::ping::stats(&samples);
-        let lat_color = |ms: f64| if ms < 60.0 { theme::OK } else if ms < 150.0 { theme::WARN } else { theme::BAD };
-        let loss_color = if st.loss_percent == 0.0 { theme::OK } else if st.loss_percent < 2.0 { theme::WARN } else { theme::BAD };
+        let lat_color = |ms: f64| if ms < 60.0 { theme::OK } else if ms < 150.0 { theme::WARN } else { theme::FIX };
+        let loss_color = if st.loss_percent == 0.0 { theme::OK } else if st.loss_percent < 2.0 { theme::WARN } else { theme::FIX };
         let headline = if st.loss_percent >= 2.0 || st.avg_ms.map_or(false, |a| a >= 150.0) {
-            theme::BAD
+            theme::FIX
         } else if st.loss_percent > 0.0 || st.avg_ms.map_or(false, |a| a >= 60.0) {
             theme::WARN
         } else {
             theme::OK
         };
-        theme::card(ui, |ui| {
+        crate::widgets::card(ui, |ui| {
             ui.horizontal(|ui| {
                 let (dot, _) = ui.allocate_exact_size(egui::vec2(12.0, 18.0), egui::Sense::hover());
                 ui.painter().circle_filled(dot.center(), 8.0, headline.gamma_multiply(0.25));
@@ -315,7 +315,7 @@ impl App {
             ];
             crate::charts::tile_row(ui, &tiles);
         });
-        theme::card(ui, |ui| {
+        crate::widgets::card(ui, |ui| {
             ui.horizontal(|ui| {
                 ui.label(RichText::new("Response time").strong());
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -326,7 +326,7 @@ impl App {
                         match kind {
                             0 => p.line_segment([r.left_center(), r.right_center()], egui::Stroke::new(2.2_f32, theme::ACCENT)),
                             1 => p.line_segment([r.left_center(), r.right_center()], egui::Stroke::new(1.2_f32, theme::MUTED)),
-                            _ => p.circle_filled(r.center(), 3.5, theme::BAD),
+                            _ => p.circle_filled(r.center(), 3.5, theme::FIX),
                         };
                         ui.add_space(6.0);
                     }
@@ -338,7 +338,7 @@ impl App {
             let width = ui.available_width();
             let (rect, resp) = ui.allocate_exact_size(egui::vec2(width, 190.0), egui::Sense::hover());
             let painter = ui.painter_at(rect);
-            painter.rect_filled(rect, 6.0, crate::charts::CHART_BG);
+            painter.rect_filled(rect, 6.0, theme::PAGE);
             let plot = egui::Rect::from_min_max(rect.min + egui::vec2(46.0, 14.0), rect.max - egui::vec2(14.0, 26.0));
 
             let shown: Vec<Option<f64>> = samples.iter().rev().take(SLOTS).rev().cloned().collect();
@@ -356,7 +356,7 @@ impl App {
             for k in 0..=4 {
                 let ms = max_ms * k as f64 / 4.0;
                 let y = y_at(ms);
-                let stroke = egui::Stroke::new(1.0_f32, if k == 0 { theme::PANEL_HI } else { grid });
+                let stroke = egui::Stroke::new(1.0_f32, if k == 0 { theme::RAISED } else { grid });
                 painter.line_segment([egui::pos2(plot.left(), y), egui::pos2(plot.right(), y)], stroke);
                 painter.text(egui::pos2(plot.left() - 8.0, y), egui::Align2::RIGHT_CENTER, if k == 4 { format!("{ms:.0} ms") } else { format!("{ms:.0}") }, egui::FontId::proportional(10.0), theme::MUTED);
             }
@@ -375,8 +375,8 @@ impl App {
             for (i, s) in shown.iter().enumerate() {
                 if s.is_none() {
                     let x = x_at(offset + i);
-                    painter.rect_filled(egui::Rect::from_min_max(egui::pos2(x - band / 2.0, plot.top()), egui::pos2(x + band / 2.0, plot.bottom())), 0.0, theme::BAD.gamma_multiply(0.14));
-                    painter.circle_filled(egui::pos2(x, plot.bottom()), 3.5, theme::BAD);
+                    painter.rect_filled(egui::Rect::from_min_max(egui::pos2(x - band / 2.0, plot.top()), egui::pos2(x + band / 2.0, plot.bottom())), 0.0, theme::FIX.gamma_multiply(0.14));
+                    painter.circle_filled(egui::pos2(x, plot.bottom()), 3.5, theme::FIX);
                 }
             }
 
@@ -435,7 +435,7 @@ impl App {
                 let c = lat_color(*last);
                 painter.circle_filled(p, 8.0, c.gamma_multiply(0.22));
                 painter.circle_filled(p, 4.0, c);
-                painter.circle_stroke(p, 4.0, egui::Stroke::new(1.5_f32, crate::charts::CHART_BG));
+                painter.circle_stroke(p, 4.0, egui::Stroke::new(1.5_f32, theme::PAGE));
             }
 
             // hover read-out
@@ -452,7 +452,7 @@ impl App {
                             painter.circle_filled(egui::pos2(x, y_at(ms)), 4.5, lat_color(ms));
                             (format!("{ms:.0} ms   {when}"), theme::TEXT)
                         }
-                        None => ("Lost packet   ".to_string() + &when, theme::BAD),
+                        None => ("Lost packet   ".to_string() + &when, theme::FIX),
                     };
                     let galley = painter.layout_no_wrap(text, egui::FontId::proportional(12.0), color);
                     let size = galley.size() + egui::vec2(16.0, 10.0);
@@ -461,7 +461,7 @@ impl App {
                         left = x - 12.0 - size.x;
                     }
                     let tip = egui::Rect::from_min_size(egui::pos2(left, (plot.top() + 6.0).min(rect.bottom() - size.y)), size);
-                    painter.rect_filled(tip, 5.0, theme::PANEL);
+                    painter.rect_filled(tip, 5.0, theme::CARD);
                     painter.rect_stroke(tip, 5.0, egui::Stroke::new(1.0_f32, theme::BORDER));
                     painter.galley(tip.min + egui::vec2(8.0, 5.0), galley, color);
                 }
