@@ -16,3 +16,7 @@ kitbag-core = { path = "../core" }
 clap = { version = "4", features = ["derive"] }
 serde.workspace = true
 serde_json.workspace = true
+
+[features]
+# Test builds only (local update server, fake update card). Never enabled in releases.
+update-test = ["kitbag-core/update-test"]

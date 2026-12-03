@@ -19,6 +19,7 @@ mod ui_win;
 mod ui_win2;
 mod ui_diag;
 mod ui_settings;
+mod ui_update;
 
 use eframe::egui::{self, RichText};
 use kitbag_core::disk::{self, CleanupStats, CleanupTarget, DirNode, DupGroup, FoundFile, Progress, ReadScanReport, SpeedResult, VolumeInfo};
@@ -64,6 +65,7 @@ enum Msg {
     Compliance(Result<kitbag_core::compliance::ComplianceReport, String>),
     SelfCheck(Vec<kitbag_core::security::SecurityCheck>),
     Update(Result<kitbag_core::update::Status, String>),
+    Upd(ui_update::UpdMsg),
     /// Result of the automatic check at start; does not touch the busy flag.
     UpdateAuto(Result<kitbag_core::update::Status, String>),
     Lan(Result<kitbag_core::lan::ScanResult, String>),
@@ -99,6 +101,9 @@ struct App {
     baseline_path: String,
     selfcheck: Option<Vec<kitbag_core::security::SecurityCheck>>,
     update_status: Option<Result<kitbag_core::update::Status, String>>,
+    upd: ui_update::UpdState,
+    upd_confirmed: bool,
+    upd_notice: Option<String>,
     proxy_input: String,
     audit_verify: Option<Result<kitbag_core::audit::Verification, String>>,
     env_shell: Arc<std::sync::Mutex<Option<kitbag_core::selfcheck::Shell>>>,
@@ -268,6 +273,9 @@ impl App {
             baseline_path: String::new(),
             selfcheck: None,
             update_status: None,
+            upd: Default::default(),
+            upd_confirmed: false,
+            upd_notice: None,
             proxy_input: String::new(),
             audit_verify: None,
             env_shell: Arc::new(std::sync::Mutex::new(None)),
@@ -396,6 +404,21 @@ impl App {
     /// (page names are the enum names, case-insensitive). `KITBAG_AUTORUN=1` also starts
     /// the page's main scan; handy for shortcuts and screenshots.
     fn apply_launch_options(&mut self, ctx: &egui::Context) {
+        #[cfg(feature = "update-test")]
+        if let Ok(v) = std::env::var("KITBAG_FAKE_UPDATE") {
+            // Screenshots and manual checks of the update card only.
+            self.update_status = Some(Ok(kitbag_core::update::Status::Available(kitbag_core::update::Info {
+                version: v,
+                page: "https://github.com/aljaz-h/kitbag/releases/tag/v9.9.9".into(),
+                url: String::new(),
+                sha256: "0".repeat(64),
+                size: 7_200_000,
+                msi_sha256: "0".repeat(64),
+                msi_size: 6_000_000,
+                notes: "Faster scans.\nBetter accessibility.".into(),
+                published: "2026-12-10".into(),
+            })));
+        }
         if let Ok(p) = std::env::var("KITBAG_PATH") {
             self.disk_path = p;
         }
@@ -484,9 +507,9 @@ impl App {
         }
     }
 
-    fn poll(&mut self) {
+    fn poll(&mut self, ctx: &egui::Context) {
         while let Ok(msg) = self.rx.try_recv() {
-            if !matches!(msg, Msg::UpdateAuto(_)) {
+            if !matches!(msg, Msg::UpdateAuto(_) | Msg::Upd(_)) {
                 self.busy = false;
             }
             match msg {
@@ -523,6 +546,7 @@ impl App {
                 Msg::Tasks(r) => self.tasks = Some(r),
                 Msg::Compliance(r) => self.compliance = Some(r),
                 Msg::SelfCheck(r) => self.selfcheck = Some(r),
+                Msg::Upd(m) => self.on_upd_msg(ctx, m),
                 Msg::Update(r) | Msg::UpdateAuto(r) => {
                     self.settings.last_update_check = kitbag_core::timefmt::now_unix();
                     self.settings.last_update_result = Some(match &r {
@@ -655,7 +679,14 @@ impl App {
 
 impl eframe::App for App {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        self.poll();
+        self.poll(ctx);
+        self.upd_tick(ctx);
+        if !self.upd_confirmed {
+            // First frame is up: if this is a freshly installed version, confirm it (so the
+            // update is kept); if an update was interrupted, undo it.
+            self.upd_confirmed = true;
+            self.upd_notice = kitbag_core::selfupdate::flow::startup(env!("CARGO_PKG_VERSION"), true);
+        }
         self.startup_tasks(ctx);
         self.palette_keys(ctx);
         if !self.health_started {
@@ -951,11 +982,14 @@ impl App {
                         }
                     } else if !self.status.is_empty() {
                         ui.label(theme::warn_text(&self.status));
+                    } else if let Some(n) = &self.upd_notice {
+                        ui.label(theme::ok_text(n));
                     } else {
                         ui.label(theme::muted("Ready"));
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         ui.label(theme::muted(format!("v{}", env!("CARGO_PKG_VERSION"))));
+                        self.upd_indicator(ui);
                     });
                 });
             });
@@ -1020,6 +1054,11 @@ pub(crate) fn window_icon() -> egui::IconData {
 }
 
 fn main() -> eframe::Result<()> {
+    // Elevated helper that runs a verified installer for an installed copy (no window).
+    let args: Vec<String> = std::env::args().collect();
+    if let Some(h) = kitbag_core::selfupdate::msi::parse_helper_args(&args) {
+        std::process::exit(kitbag_core::selfupdate::msi::run_helper(&h, env!("CARGO_PKG_VERSION")));
+    }
     kitbag_core::crash::install("kitbag", env!("CARGO_PKG_VERSION"));
     kitbag_core::crash::log(&format!("kitbag {} starting", env!("CARGO_PKG_VERSION")));
     let app = App::new(); // reads leftovers from an earlier crash

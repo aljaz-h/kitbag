@@ -16,3 +16,7 @@ kitbag-core = { path = "../core" }
 eframe = "0.30"
 serde_json.workspace = true
 egui-phosphor = "0.8"
+
+[features]
+# Test builds only (local update server, fake update card). Never enabled in releases.
+update-test = ["kitbag-core/update-test"]

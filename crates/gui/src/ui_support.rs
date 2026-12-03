@@ -339,7 +339,7 @@ impl App {
                     }
                     ui.checkbox(&mut auto, "Check when Kitbag starts (once a day)");
                 });
-                ui.label(theme::muted("Kitbag never checks by itself unless you tick the box. It only reads a small file and never downloads or installs anything."));
+                ui.label(theme::muted("Kitbag never checks by itself unless you tick the box. A check only reads a small file. Nothing is downloaded until you click Update now."));
             }
             if let Some(last) = &self.settings.last_update_result {
                 ui.add_space(4.0);
@@ -348,19 +348,8 @@ impl App {
             ui.label(theme::muted(format!("Feed: {}", kitbag_core::update::feed_url())).monospace());
             match &self.update_status {
                 Some(Ok(kitbag_core::update::Status::Available(i))) => {
-                    ui.add_space(6.0);
-                    ui.label(RichText::new(format!("Version {} is available", i.version)).strong().color(theme::OK));
-                    if !i.notes.is_empty() {
-                        ui.label(theme::muted(i.notes.chars().take(600).collect::<String>()));
-                    }
-                    ui.horizontal(|ui| {
-                        if !i.page.is_empty() && ui.button("Open release page").clicked() {
-                            platform::open_url(&i.page);
-                        }
-                        if !i.sha256.is_empty() && ui.button("Copy SHA-256").clicked() {
-                            ctx.copy_text(i.sha256.clone());
-                        }
-                    });
+                    let i = i.clone();
+                    self.update_panel(ui, ctx, &i);
                 }
                 Some(Ok(s)) => {
                     ui.label(theme::ok_text(kitbag_core::update::summarise(s)));
