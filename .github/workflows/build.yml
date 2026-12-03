@@ -255,7 +255,7 @@ jobs:
           path: ${{ env.ZIP_NAME }}
       - name: Publish release
         if: env.PUBLISH == 'true'
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ env.RELEASE_TAG }}
           target_commitish: ${{ github.sha }}
