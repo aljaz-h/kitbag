@@ -189,11 +189,11 @@ Accessibility: everything can be used from the keyboard (Tab, Enter/Space, Ctrl+
 
 - The troubleshooting tools (slow PC, crashes, reliability, updates, drivers, connection test, speed test, stress test, snapshots) are exercised on a GitHub Windows virtual machine on every change, which has no battery, Wi-Fi, printers or real temperature sensors and no real blue screens. **They have not been tried on real faulty PCs yet.** Where Windows gives no data they say "could not check" and why, rather than guessing. The stress test is short by default; set `KITBAG_STRESS_SECS` (5-300) for longer.
 - Per-PC history, notes and snapshots are stored on the stick (or wherever Kitbag runs from) under `kitbag-reports\machines\<computer name>-<id>`. A PC reimaged with a new Windows identity starts a new history.
-- Kitbag does not ship other vendors' tools (Sysinternals, smartmontools). The *Toolbox* finds them if you copy them into the `tools` folder beside Kitbag.
+- The only third-party program Kitbag ships is `smartctl` (smartmontools, GPL-2.0-or-later), unmodified, in the `tools` folder with its licence text and a source link. Sysinternals tools are not redistributed (Microsoft's licence does not allow it); the *Toolbox* finds them if you copy them into the `tools` folder.
 - Most system, security and network tools use Windows features (PowerShell, `netsh`, `winget`) and say so on other systems. They are tested on a GitHub Windows machine on every change, but that machine has no battery, Wi-Fi or physical disks, so **battery, Wi-Fi and the one-click fixes have not been exercised on real hardware yet**. Please report anything that looks wrong.
 - Wi-Fi diagnostics read Windows' English labels.
 - Folders Windows won't let you open are skipped (the count is shown); run as administrator to include more.
-- "SMART details" needs `smartctl` from [smartmontools](https://www.smartmontools.org) (GPL). Kitbag does not ship it: install it, or put `smartctl.exe` next to `kitbag.exe` or in a `tools` folder beside it.
+- "SMART details" needs `smartctl` from [smartmontools](https://www.smartmontools.org) (GPL). The release zip and MSI include it in `tools\` (version 7.5, checked against a pinned SHA-256 when built); you can also use your own copy next to `kitbag.exe`, or set `KITBAG_SMARTCTL`. Running it needs administrator rights.
 - The speed test's read numbers can be inflated by the OS cache. The read-error scan finds unreadable or slow *files*; it is not a raw sector scan.
 - The desktop app uses OpenGL; on machines without it (some VMs, remote sessions) it may not start.
 - Unsigned programs that inspect the network are sometimes flagged by antivirus.

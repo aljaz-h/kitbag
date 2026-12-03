@@ -1,3 +1,11 @@
+## Kitbag 0.5.1 - logo, settings, accessibility, smartctl
+
+### What's new
+- **smartctl is now included** (smartmontools 7.5, GPL-2.0-or-later, unmodified) in the zip and MSI under `tools\`, with its licence text and a source link, so drive health (SMART) works out of the box. Run as administrator.
+- **Settings page** (gear icon): text size, high contrast, reduce motion, start page, data locations. **About page** (info icon): version, licence, credits.
+- **Logo and icons** for the app, installer and repository.
+- **Accessibility**: keyboard use throughout, visible focus, named buttons, text boxes and drop-downs. The accessibility tree was checked on Linux (AT-SPI); it has **not** been tried with Narrator or NVDA.
+
 ## Kitbag 0.5.0 - troubleshooting
 
 ### What's new

@@ -17,7 +17,7 @@ pub const CREDITS: &[(&str, &str)] = &[
     ("Phosphor Icons", "the icons in the interface, by Helena Zhang and Tobias Fried (MIT)"),
     ("Crates", "sysinfo, ureq, serde, rustls and many more; every one is listed with its licence in THIRD-PARTY-LICENSES.html"),
     ("Microsoft Sysinternals", "Process Explorer, Autoruns, TCPView and friends. Not included; the Toolbox starts them if you add them"),
-    ("smartmontools", "smartctl, for deeper drive checks. Not included; the Toolbox starts it if you add it"),
+    ("smartmontools", "smartctl, included unmodified in the release zip and installer (tools folder) for deeper drive checks. GPL-2.0-or-later; licence text and source link are in the same folder"),
     ("Data services", "ipinfo.io (public IP), Cloudflare (speed test) and the Windows connectivity check. Each only when you click"),
 ];
 
