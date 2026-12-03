@@ -21,7 +21,7 @@ One small file, nothing to install: diagnose slow PCs, flaky networks, failing d
 - **Portable.** `kitbag-<version>.exe` (desktop app) and `kb-<version>.exe` (terminal) are single files. Put them on a USB stick, run them on any Windows PC. No installer, no Visual C++ runtime needed.
 - **Explains, not just dumps.** Results come with plain-language verdicts: "Traffic stops after hop 4", "3 sectors remapped: the surface is wearing out", "The PC shut down without a clean shutdown".
 - **Safe by default.** Almost everything is read-only. The few tools that change anything ask first.
-- Kitbag never phones home. Four features use the internet, each only when you click: **Public IP & ISP** (`kb net ip`) asks [ipinfo.io](https://ipinfo.io), so your public address is sent to that service; the **Connection test** (`kb diag connect`) contacts 1.1.1.1, 8.8.8.8, example.com and msftconnecttest.com; the **Internet speed test** (`kb diag speed`) downloads a 25 MB test file from speed.cloudflare.com (or the address in `KITBAG_SPEED_URL`); and **Check for updates** reads one small file from GitHub (off unless you click, or tick *Check when Kitbag starts*; it never downloads or installs anything). Both honour your proxy and can be switched off by policy.
+- Kitbag never phones home. Four features use the internet, each only when you click: **Public IP & ISP** (`kb net ip`) asks [ipinfo.io](https://ipinfo.io), so your public address is sent to that service; the **Connection test** (`kb diag connect`) contacts 1.1.1.1, 8.8.8.8, example.com and msftconnecttest.com; the **Internet speed test** (`kb diag speed`) downloads a 25 MB test file from speed.cloudflare.com (or the address in `KITBAG_SPEED_URL`); and **Check for updates** reads one small file from GitHub (off unless you click, or tick *Check when Kitbag starts*); **Update now** then downloads the release and installs it only if its signature verifies. Both honour your proxy and can be switched off by policy.
 - Everything that changes the computer is written to a tamper-evident **audit log** with your user name (`kb audit show`).
 - **Health at a glance.** The Home screen runs a quick check on start-up and shows traffic lights for storage, memory, security, updates, start-up programs, services and recent errors.
 - **Fast to use.** Press **Ctrl+K** to jump to any tool, star the ones you use most to pin them to the top of the sidebar, and click any table header to sort.
@@ -131,9 +131,11 @@ The desktop app groups everything in a sidebar (only the group you are working i
 ## Download
 
 1. Go to the [latest release](https://github.com/aljaz-h/kitbag/releases/latest) and download `kitbag-<version>-windows-x64.zip`.
-2. Unzip it and run `kitbag-<version>.exe` (for example `kitbag-0.2.0.exe`). For complete results (BitLocker, event logs, SMART, fixes) right-click it and choose **Run as administrator**.
+2. Unzip it and run `kitbag.exe` (older releases: `kitbag-<version>.exe`). For complete results (BitLocker, event logs, SMART, fixes) right-click it and choose **Run as administrator**.
 
 Windows SmartScreen may warn about an unknown publisher because the program is not code-signed. Choose **More info**, then **Run anyway**.
+
+**Updating.** From the first signed release on, the update card in the app has **Update now**: it downloads the new version, checks its signature, and replaces the program (portable copies swap files in place and keep your settings and policy; MSI installs run the new installer after the Windows administrator prompt). Releases up to 0.5.2 are not signed, so the first signed release must be installed by hand once. If an update is ever interrupted, the next start puts the old version back; see [docs/RECOVERY.md](docs/RECOVERY.md).
 
 Every change is built and tested on a real Windows machine by [GitHub Actions](https://github.com/aljaz-h/kitbag/actions); the same zip is available there as a build artifact.
 

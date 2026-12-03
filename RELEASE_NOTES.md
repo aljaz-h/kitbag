@@ -1,3 +1,13 @@
+## Next release - in-app updates (rename this heading when releasing)
+
+### What's new
+- **Update now**: the update card downloads the new version, verifies its signature, size and SHA-256, and installs it. Portable copies (USB stick, share) swap files in place and keep your settings, reports, `fixes\`, and any existing policy file. MSI installs download and verify the MSI, then run it after the Windows administrator prompt. A status-bar *Update available* indicator is shown too. `kb update --install` does the same from the terminal; `kb update --recover` undoes an interrupted update.
+- **Safe by design**: only files signed with the Kitbag release key are installed (no unsigned fallback); the signature names the version and file so an old signed build cannot be passed off as a new one; an interrupted update is rolled back at the next start; running programs or locked files stop the update with a clear message; organisation policy that disables update checks also disables installing.
+- **Stable file names**: the zip now contains `kitbag.exe` and `kb.exe` (no version in the name). A copy you renamed keeps its name when updated.
+
+### Important: install this release by hand once
+Releases up to 0.5.2 are **not signed**, so they cannot update themselves. Download this release and replace your copy (or run the MSI) once. From then on **Update now** works. Recovery steps are in `docs/RECOVERY.md`.
+
 ## Kitbag 0.5.2 - readability
 
 ### What's new

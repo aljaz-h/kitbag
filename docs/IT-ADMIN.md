@@ -84,7 +84,17 @@ Only two features use the internet, each only when asked: the public IP lookup (
 
 ## Updates
 
-Off by default. A person can click **Check for updates**, or tick *Check when Kitbag starts* (at most once a day). Kitbag reads one small file, `latest.json` (version, release page, download link, SHA-256, notes), and says whether it is newer. It **never downloads or installs anything**. To control updates centrally, publish your own `latest.json` internally and set `UpdateUrl`, or set `DisableUpdateCheck`.
+Checking is off by default. A person can click **Check for updates**, or tick *Check when Kitbag starts* (at most once a day). Kitbag reads one small file, `latest.json` (version, sizes, SHA-256, notes, release page). If a newer version exists, the update card offers **Update now**, **Open release page** and **Remind me later**, and the status bar shows *Update available*.
+
+**Update now** never installs anything that is not signed. Every release zip and MSI has a `.minisig` signature (minisign, Ed25519) made with the release key, whose public half is built into Kitbag. The signature's trusted comment names the version and the file (`kitbag version=X asset=NAME`); Kitbag checks both, checks that the version is newer than the running one, and checks the size and SHA-256. A wrong key, a tampered or truncated download, a signature for another file, a signature for an older release, or a missing signature all stop the update with an explanation. There is no fallback to an unsigned install. Downloads use HTTPS from `github.com/aljaz-h/kitbag/releases` only; the feed cannot point anywhere else. Nothing needs a token.
+
+**Portable copies** (USB stick, network share, any folder): the new files are unpacked beside the program, then swapped in with renames, with the old files kept for rollback. The new version confirms it started; if it does not start within three minutes (time for antivirus scanning) the old files are put back. Files you must keep are never touched: `kitbag-settings.json`, `kitbag-reports`, `kitbag-audit`, `fixes\`, anything starting `kitbag-` that is not a program, the `kitbag.installed` marker, and **any policy file that already exists** (new sample policy files are added only when missing). If you renamed `kitbag.exe` or `kb.exe`, your name is kept. If the folder is read-only Kitbag says so and offers to restart as administrator (it never elevates silently). If another Kitbag window, `kb.exe`, or a program in `tools\` is running from the folder, the update stops and names it.
+
+**MSI installs** (`Program Files`): Kitbag downloads and verifies the MSI, then asks Windows for administrator rights (the normal UAC prompt) and closes itself. The elevated step re-verifies the signature on the exact bytes it installs, from a copy that only administrators can write, so the file cannot be swapped between the check and the install. Then it runs `msiexec` (upgrade in place; user data in the profile is untouched).
+
+**Control.** Setting `DisableUpdateCheck` (or turning off network lookups) disables checking **and** installing, in the app and in `kb update --install`. To run your own update source, publish your own `latest.json` and signed files and set `UpdateUrl` (the public key must still match; Kitbag only installs files signed with the key built into that version). Proxies that need NTLM/Kerberos sign-in are not supported for the download.
+
+**If an update is interrupted** (power loss, killed process): see [docs/RECOVERY.md](RECOVERY.md). Normally nothing needs doing: the next start of Kitbag puts the old version back and says so.
 
 ## Troubleshooting tools and the per-PC history
 
@@ -117,6 +127,9 @@ Put a `fixes.json` and the scripts in a folder named `fixes` next to `kitbag.exe
 If PowerShell is in Constrained Language Mode, most Windows tools cannot run. Allow `kitbag.exe` and `kb.exe` in your AppLocker/WDAC policy, or rely on the built-in tools that do not need PowerShell (ping, DNS, ports, disk, processes).
 
 ## Signing
+
+**Update signing key (minisign).** In-app updating needs a release signing key. How to create it and add it to the repository is in [docs/RECOVERY.md](RECOVERY.md#release-signing-key-one-time-setup-for-the-maintainer). The Authenticode certificate below is separate (it affects SmartScreen, not in-app updates).
+
 
 Release builds sign `kitbag.exe`, `kb.exe` and the MSI when the repository has the secrets `SIGN_PFX_BASE64` (a base64-encoded PFX) and `SIGN_PFX_PASSWORD`. Since 2023, public certificate authorities issue code-signing certificates on hardware keys, so a PFX in a secret mostly suits an internal CA. For public releases use [Azure Trusted Signing](https://learn.microsoft.com/azure/trusted-signing/) or [SignPath](https://signpath.org/) (free for open source) and replace the signing step in `.github/workflows/build.yml`. Until a certificate is configured the files are unsigned and Windows SmartScreen will warn on first run.
 
