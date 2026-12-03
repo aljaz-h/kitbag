@@ -145,9 +145,14 @@ try {
   Need ((Fingerprint $a) -eq $fp) 'the next start put every file back'
 
   # Power cut at the worst moment: the old exe is already moved away and the new one is not in yet.
-  $a = New-App 'apppower'; $fp = Fingerprint $a
-  $env:KITBAG_UPDATE_TEST_KILL_AT = 'last'
-  $r = Run-Update $a; Remove-Item Env:KITBAG_UPDATE_TEST_KILL_AT
+  # Find the kill point where kb.exe is moved away and its replacement is not in yet (Windows file order decides which).
+  $a = $null
+  foreach ($k in 1..10) {
+    $a = New-App 'apppower'; $fp = Fingerprint $a
+    $env:KITBAG_UPDATE_TEST_KILL_AT = "$k"
+    $r = Run-Update $a; Remove-Item Env:KITBAG_UPDATE_TEST_KILL_AT
+    if (-not (Test-Path "$a\kb.exe")) { Write-Host "kb.exe is missing when the process is killed at operation $k"; break }
+  }
   Need (-not (Test-Path "$a\kb.exe")) 'the program is missing, as after a power cut'
   $o = & "$a\.kitbag-update\backup\kb.exe" update --recover 2>&1 | Out-String
   Write-Host $o
