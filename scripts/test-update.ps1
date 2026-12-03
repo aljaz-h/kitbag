@@ -68,7 +68,7 @@ function New-App([string]$name) {
   return $a
 }
 function Fingerprint([string]$a) {
-  (Get-ChildItem $a -Recurse -File | Where-Object { $_.FullName -notlike '*\.kitbag-update\*' } | Sort-Object FullName |
+  (Get-ChildItem $a -Recurse -File | Where-Object { $_.FullName -notlike '*\.kitbag-update\*' -and $_.FullName -notlike '*\kitbag-audit\*' } | Sort-Object FullName |
     ForEach-Object { "$($_.FullName.Substring($a.Length)) $((Get-FileHash $_.FullName -Algorithm SHA256).Hash)" }) -join "`n"
 }
 function Run-Update([string]$a, [string[]]$more = @('--install')) {
