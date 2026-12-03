@@ -1,3 +1,10 @@
+## Kitbag 0.5.2 - readability
+
+### What's new
+- **Sidebar tidied up**: categories and tools use the same text size, tools are indented under their category, and category names are title case instead of small gray capitals.
+- **Easier to read**: small labels are larger, and gray text (hints, disabled items, secondary text) is lighter. All text follows one size scale and grows with the Windows display scale and the Text size setting.
+- The sidebar narrows in small windows so content is not squeezed at large text sizes.
+
 ## Kitbag 0.5.1 - logo, settings, accessibility, smartctl
 
 ### What's new
