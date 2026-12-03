@@ -1,7 +1,7 @@
 //! Full health check, scheduled tasks, local network scan and hosts file pages, plus the
 //! health summary that the Home screen shows.
 
-use crate::charts::{empty_state, health_color, health_label, status_dot, tile_row};
+use crate::charts::{empty_state, tile_row};
 use crate::pages::Page;
 use crate::table::{col, col_w, Cell, SortKey};
 use crate::{theme, App, Msg};
@@ -30,55 +30,30 @@ pub fn section_page(id: &str) -> Option<Page> {
     })
 }
 
-pub fn section_icon(id: &str) -> &'static str {
-    match id {
-        "storage" => ic::HARD_DRIVES,
-        "memory" => ic::MEMORY,
-        "security" => ic::SHIELD_CHECK,
-        "updates" => ic::ARROWS_CLOCKWISE,
-        "battery" => ic::BATTERY_FULL,
-        "startup" => ic::ROCKET_LAUNCH,
-        "services" => ic::GEAR_SIX,
-        "events" => ic::WARNING_CIRCLE,
-        _ => ic::CIRCLE,
-    }
-}
 
-fn section_card(ui: &mut egui::Ui, sec: &HealthSection, goto: &mut Option<Page>, details: bool) {
-    let color = health_color(sec.status);
-    crate::widgets::card(ui, |ui| {
-        ui.set_min_height(if details { 0.0 } else { 78.0 });
-        ui.horizontal(|ui| {
-            crate::charts::icon_chip(ui, section_icon(&sec.id), color, 34.0);
+/// One health area: status badge, title and summary, then each item, then a link to its page.
+fn section_body(ui: &mut egui::Ui, sec: &HealthSection, goto: &mut Option<Page>) {
+    use crate::widgets as w;
+    for (k, it) in sec.items.iter().enumerate() {
+        if k > 0 {
+            w::divider(ui);
+        }
+        ui.horizontal_top(|ui| {
+            ui.add_space(theme::S1);
+            w::badge_slot(ui, crate::charts::health_status(it.status), 104.0);
             ui.vertical(|ui| {
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new(&sec.title).size(15.0).strong());
-                    crate::charts::chip(ui, health_label(sec.status), color);
-                });
-                ui.label(theme::muted(&sec.summary));
+                ui.spacing_mut().item_spacing.y = 2.0;
+                ui.label(theme::semibold(&it.name, theme::T_BODY).color(theme::TEXT));
+                ui.add(egui::Label::new(theme::dim(&it.detail)).wrap());
             });
         });
-        if details && !sec.items.is_empty() {
-            ui.add_space(6.0);
-            for it in &sec.items {
-                ui.horizontal_top(|ui| {
-                    status_dot(ui, health_color(it.status), 14.0);
-                    ui.vertical(|ui| {
-                        ui.label(RichText::new(&it.name).strong());
-                        ui.label(theme::muted(&it.detail));
-                    });
-                });
-            }
+    }
+    if let Some(p) = section_page(&sec.id) {
+        ui.add_space(theme::S1);
+        if w::button_compact(ui, w::Kind::Ghost, ic::ARROW_SQUARE_OUT, &format!("Open {}", p.title())).clicked() {
+            *goto = Some(p);
         }
-        if let Some(p) = section_page(&sec.id) {
-            if sec.status != Health::Good || details {
-                ui.add_space(4.0);
-                if crate::widgets::small_btn(ui, ic::ARROW_SQUARE_OUT, &format!("Open {}", p.title())).clicked() {
-                    *goto = Some(p);
-                }
-            }
-        }
-    });
+    }
 }
 
 impl App {
@@ -112,15 +87,15 @@ impl App {
     }
 
     pub(crate) fn ui_health(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+        use crate::widgets as w;
         let (running, report) = self.health_snapshot();
-        crate::widgets::card(ui, |ui| {
+        w::card(ui, |ui| {
             ui.horizontal(|ui| {
-                if ui.add_enabled(!running, egui::Button::new(format!("{}  Run full health check", ic::PLAY))).clicked() {
+                if ui.add_enabled_ui(!running, |ui| w::primary(ui, ic::PLAY, "Run full health check")).inner.clicked() {
                     self.start_health_check(ctx);
                 }
                 if running {
-                    ui.spinner();
-                    ui.label(theme::muted("Checking... this takes a few seconds."));
+                    w::loading(ui, "Checking... this takes a few seconds.");
                 }
             });
             ui.label(theme::muted("Read only. Leaves out the slow checks (software updates, drive SMART details, network scan); run those from their own pages."));
@@ -131,32 +106,46 @@ impl App {
             }
             return;
         };
-        let color = health_color(r.overall);
-        crate::widgets::card(ui, |ui| {
-            ui.horizontal(|ui| {
-                crate::charts::icon_chip(ui, if r.overall == Health::Good { ic::HEART_STRAIGHT } else { ic::WARNING }, color, 48.0);
-                ui.vertical(|ui| {
-                    ui.label(RichText::new(&r.headline).size(20.0).strong().color(color));
-                    ui.label(theme::muted(format!("{}  |  checked {}", r.hostname, kitbag_core::timefmt::display(r.generated_unix))));
-                });
-            });
-        });
-        let count = |h: Health| r.sections.iter().filter(|s| s.status == h).count().to_string();
+        let count = |h: Health| r.sections.iter().filter(|s| s.status == h).count();
+        let areas = |n: usize| if n == 1 { "area" } else { "areas" };
+        let (good, warn, bad, unknown) = (count(Health::Good), count(Health::Warning), count(Health::Bad), count(Health::Unknown));
         tile_row(ui, &[
-            ("ALL GOOD", count(Health::Good), "areas", theme::OK),
-            ("CHECK", count(Health::Warning), "areas", theme::WARN),
-            ("FIX", count(Health::Bad), "areas", theme::FIX),
-            ("NOT CHECKED", count(Health::Unknown), "areas", theme::MUTED),
+            ("All good", good.to_string(), areas(good), theme::OK),
+            ("Check", warn.to_string(), areas(warn), theme::WARN),
+            ("Fix", bad.to_string(), areas(bad), theme::FIX),
+            ("Not checked", unknown.to_string(), areas(unknown), theme::MUTED),
         ]);
-        ui.add_space(6.0);
+        ui.add_space(theme::GAP - ui.spacing().item_spacing.y);
+        ui.label(theme::muted(format!("{}  ·  {}  ·  checked {}", r.headline, r.hostname, kitbag_core::timefmt::display(r.generated_unix))));
+        ui.add_space(theme::S2);
+        // Fix first, then Check, then OK (collapsed), then not checked (collapsed).
+        let mut order: Vec<&HealthSection> = r.sections.iter().collect();
+        let rank = |h: Health| match h {
+            Health::Bad => 0,
+            Health::Warning => 1,
+            Health::Good => 2,
+            Health::Unknown => 3,
+        };
+        order.sort_by_key(|s| rank(s.status));
         let mut goto = None;
-        for chunk in r.sections.chunks(2) {
-            ui.columns(2, |cols| {
-                for (i, sec) in chunk.iter().enumerate() {
-                    section_card(&mut cols[i], sec, &mut goto, true);
-                }
-            });
-        }
+        w::card_titled(ui, "Areas", |ui| for sec in order {
+            let open = matches!(sec.status, Health::Bad | Health::Warning);
+            {
+                w::expandable_rich(
+                    ui,
+                    ("health-area", &sec.id),
+                    open,
+                    |ui| {
+                        w::badge_slot(ui, crate::charts::health_status(sec.status), 104.0);
+                        ui.label(theme::semibold(&sec.title, theme::T_BODY).color(theme::TEXT));
+                        ui.label(theme::muted(w::truncate(&sec.summary, 90)))
+                    },
+                    &format!("{}: {}", sec.title, sec.summary),
+                    |ui| section_body(ui, sec, &mut goto),
+                );
+                ui.add_space(theme::S1);
+            }
+        });
         if let Some(p) = goto {
             self.go(p);
         }
@@ -293,7 +282,7 @@ impl App {
                     crate::widgets::card(ui, |ui| ui.label(theme::ok_text("Nothing in the hosts file redirects a well-known site or security product.")));
                 } else {
                     crate::widgets::card(ui, |ui| {
-                        ui.label(RichText::new("These entries send well-known sites somewhere else").strong().color(theme::FIX));
+                        ui.label(RichText::new("These entries send well-known sites somewhere else").family(crate::theme::semibold_family()).color(theme::FIX));
                         for e in &sus {
                             ui.label(format!("line {}:  {}  ->  {}", e.line, e.names.join(", "), e.ip));
                         }

@@ -184,7 +184,7 @@ struct App {
     hosts: Option<Result<kitbag_core::hosts::HostsFile, String>>,
     services: Option<Result<Vec<kitbag_core::services::ServiceInfo>, String>>,
     services_filter: String,
-    services_mode: u8,
+    startup_filter: String,
     hardware: Option<Result<kitbag_core::hardware::Inventory, String>>,
     public_ip: Option<Result<kitbag_core::publicip::PublicIp, String>>,
     startup: Option<Result<Vec<kitbag_core::startup::StartupItem>, String>>,
@@ -350,7 +350,7 @@ impl App {
             hosts: None,
             services: None,
             services_filter: String::new(),
-            services_mode: 0,
+            startup_filter: String::new(),
             hardware: None,
             public_ip: None,
             startup: None,
@@ -674,10 +674,9 @@ impl App {
         ui.add_space(4.0);
     }
 
+    /// The main action of a tool page (primary button; disabled while a job runs).
     fn run_button(&self, ui: &mut egui::Ui, label: &str) -> bool {
-        let r = ui.add_enabled(!self.busy, egui::Button::new(RichText::new(format!("{}  {}", egui_phosphor::regular::PLAY, label)).strong()));
-        r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, !self.busy, label));
-        r.clicked()
+        ui.add_enabled_ui(!self.busy, |ui| crate::widgets::primary(ui, egui_phosphor::regular::PLAY, label)).inner.clicked()
     }
 }
 
@@ -819,6 +818,41 @@ impl eframe::App for App {
         self.palette_window(ctx);
         self.crash_window(ctx);
         crate::widgets::show_toasts(ctx, &mut self.toasts);
+    }
+
+    /// Debug builds: KITBAG_CLICKS="x,y;x,y" clicks those points (one per second, starting after
+    /// 3 s). Used to take design screenshots of pages after their tool has run.
+    #[cfg(debug_assertions)]
+    fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
+        let Ok(spec) = std::env::var("KITBAG_CLICKS") else { return };
+        let t = ctx.input(|i| i.time);
+        let pts: Vec<egui::Pos2> = spec
+            .split(';')
+            .filter_map(|p| p.split_once(',').and_then(|(x, y)| Some(egui::pos2(x.trim().parse().ok()?, y.trim().parse().ok()?))))
+            .collect();
+        if t < 0.5 && !ctx.data_mut(|d| std::mem::replace(d.get_temp_mut_or(egui::Id::new("dbg-ticker"), false), true)) {
+            // Keep frames coming while the clicks play out.
+            let c = ctx.clone();
+            std::thread::spawn(move || {
+                for _ in 0..200 {
+                    std::thread::sleep(Duration::from_millis(100));
+                    c.request_repaint();
+                }
+            });
+        }
+        let k = ((t - 3.0) / 1.0).floor();
+        if k < 0.0 {
+            return;
+        }
+        let k = k as usize;
+        // Step 2n moves and presses, step 2n+1 releases (a click needs two frames).
+        let step = ctx.data_mut(|d| *d.get_temp_mut_or(egui::Id::new("dbg-clicks"), 0usize));
+        if step / 2 < pts.len() && step / 2 <= k {
+            let pos = pts[step / 2];
+            raw_input.events.push(egui::Event::PointerMoved(pos));
+            raw_input.events.push(egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed: step % 2 == 0, modifiers: Default::default() });
+            ctx.data_mut(|d| d.insert_temp(egui::Id::new("dbg-clicks"), step + 1));
+        }
     }
 
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
@@ -998,7 +1032,7 @@ impl App {
                 ui.label(theme::muted("Files in use or without permission are skipped."));
                 ui.add_space(8.0);
                 ui.horizontal(|ui| {
-                    if ui.button(RichText::new("Delete files").color(theme::FIX).strong()).clicked() {
+                    if ui.button(RichText::new("Delete files").color(theme::FIX).family(crate::theme::semibold_family())).clicked() {
                         run = true;
                     }
                     if crate::widgets::btn(ui, egui_phosphor::regular::X, "Cancel").clicked() {

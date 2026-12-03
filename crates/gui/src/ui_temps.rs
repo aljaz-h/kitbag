@@ -130,7 +130,7 @@ impl App {
                 ui.add_space(6.0);
                 for r in &rows {
                     ui.horizontal(|ui| {
-                        ui.label(RichText::new(&r.name).strong());
+                        ui.label(RichText::new(&r.name).family(crate::theme::semibold_family()));
                         ui.label(theme::muted(format!("via {}", r.source)));
                     });
                     let label = match r.limit {

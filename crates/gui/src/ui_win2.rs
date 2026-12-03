@@ -38,7 +38,7 @@ impl App {
                     } else {
                         ("No problems found".to_string(), theme::OK)
                     };
-                    ui.label(RichText::new(txt).size(18.0).strong().color(col));
+                    ui.label(RichText::new(txt).size(18.0).family(crate::theme::semibold_family()).color(col));
                 });
                 for c in v {
                     crate::widgets::card(ui, |ui| {
@@ -49,8 +49,8 @@ impl App {
                             Status::Unknown => ("?", theme::MUTED),
                         };
                         ui.horizontal(|ui| {
-                            ui.label(RichText::new(tag).strong().color(col));
-                            ui.label(RichText::new(&c.name).strong());
+                            ui.label(RichText::new(tag).family(crate::theme::semibold_family()).color(col));
+                            ui.label(RichText::new(&c.name).family(crate::theme::semibold_family()));
                         });
                         ui.label(&c.detail);
                     });
@@ -71,7 +71,7 @@ impl App {
                 for a in &r.accounts {
                     crate::widgets::card(ui, |ui| {
                         ui.horizontal(|ui| {
-                            ui.label(RichText::new(&a.name).strong());
+                            ui.label(RichText::new(&a.name).family(crate::theme::semibold_family()));
                             if a.is_admin {
                                 ui.label(theme::warn_text("administrator"));
                             }
@@ -114,7 +114,7 @@ impl App {
                 for p in &r.problems {
                     crate::widgets::card(ui, |ui| {
                         ui.horizontal(|ui| {
-                            ui.label(RichText::new(&p.name).strong());
+                            ui.label(RichText::new(&p.name).family(crate::theme::semibold_family()));
                             ui.label(theme::muted(format!("{}  |  error code {}", p.class, p.code)));
                         });
                         ui.label(&p.explanation);
@@ -153,7 +153,7 @@ impl App {
                 for p in v {
                     crate::widgets::card(ui, |ui| {
                         ui.horizontal(|ui| {
-                            ui.label(RichText::new(&p.name).strong());
+                            ui.label(RichText::new(&p.name).family(crate::theme::semibold_family()));
                             if p.is_default {
                                 ui.label(theme::muted("default"));
                             }
@@ -271,10 +271,10 @@ impl App {
             ui.horizontal(|ui| {
                 crate::widgets::named(ui.add_enabled(!running, egui::TextEdit::singleline(&mut self.ping_host).desired_width(260.0)), "Host to ping");
                 if !running {
-                    if ui.button(RichText::new(format!("{}  Start", egui_phosphor::regular::PLAY)).strong()).clicked() {
+                    if ui.button(RichText::new(format!("{}  Start", egui_phosphor::regular::PLAY)).family(crate::theme::semibold_family())).clicked() {
                         self.start_ping(ctx);
                     }
-                } else if ui.button(RichText::new(format!("{}  Stop", egui_phosphor::regular::X)).strong()).clicked() {
+                } else if ui.button(RichText::new(format!("{}  Stop", egui_phosphor::regular::X)).family(crate::theme::semibold_family())).clicked() {
                     self.ping_running.store(false, Ordering::Relaxed);
                 }
             });
@@ -299,7 +299,7 @@ impl App {
                 let (dot, _) = ui.allocate_exact_size(egui::vec2(12.0, 18.0), egui::Sense::hover());
                 ui.painter().circle_filled(dot.center(), 8.0, headline.gamma_multiply(0.25));
                 ui.painter().circle_filled(dot.center(), 4.5, headline);
-                ui.label(RichText::new(&st.verdict).strong());
+                ui.label(RichText::new(&st.verdict).family(crate::theme::semibold_family()));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     ui.label(theme::muted(format!("{} sent, {} lost", st.sent, st.lost)));
                 });
@@ -317,7 +317,7 @@ impl App {
         });
         crate::widgets::card(ui, |ui| {
             ui.horizontal(|ui| {
-                ui.label(RichText::new("Response time").strong());
+                ui.label(RichText::new("Response time").family(crate::theme::semibold_family()));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     for (kind, text) in [(2, "Lost packet"), (1, "Average"), (0, "Response")] {
                         ui.label(theme::muted(text));

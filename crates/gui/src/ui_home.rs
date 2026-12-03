@@ -103,7 +103,7 @@ impl App {
                         }
                         ui.horizontal(|ui| {
                             ui.set_min_height(theme::CONTROL_H + theme::S2);
-                            w::badge(ui, health_status(it.status));
+                            w::badge_slot(ui, health_status(it.status), 80.0);
                             let open = section_page(&sec.id);
                             let right = if open.is_some() { 90.0 } else { 0.0 };
                             ui.allocate_ui_with_layout(egui::vec2((ui.available_width() - right).max(120.0), 0.0), egui::Layout::top_down(egui::Align::Min), |ui| {

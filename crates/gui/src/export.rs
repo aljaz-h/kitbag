@@ -382,20 +382,32 @@ impl App {
 
     pub(crate) fn export_bar(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         let Some(text) = self.export_text() else { return };
-        ui.add_space(10.0);
+        let now = ctx.input(|i| i.time);
+        let mut toast: Option<(bool, String)> = None;
         crate::widgets::card(ui, |ui| {
+            ui.label(theme::card_title("Share these results"));
             ui.horizontal_wrapped(|ui| {
-                ui.label(theme::muted("Share these results:"));
                 let title = self.page.title();
                 if crate::widgets::btn(ui, egui_phosphor::regular::FLOPPY_DISK, "Save as text").clicked() {
-                    self.export_msg = Some(export::save(title, &text, false));
+                    let r = export::save(title, &text, false);
+                    toast = Some(match &r {
+                        Ok(_) => (true, "Report saved".into()),
+                        Err(_) => (false, "Couldn't save. See the message below.".into()),
+                    });
+                    self.export_msg = Some(r);
                 }
-                if crate::widgets::btn(ui, egui_phosphor::regular::FLOPPY_DISK, "Save as web page").clicked() {
-                    self.export_msg = Some(export::save(title, &text, true));
+                if crate::widgets::btn(ui, egui_phosphor::regular::GLOBE, "Save as web page").clicked() {
+                    let r = export::save(title, &text, true);
+                    toast = Some(match &r {
+                        Ok(_) => (true, "Web page saved".into()),
+                        Err(_) => (false, "Couldn't save. See the message below.".into()),
+                    });
+                    self.export_msg = Some(r);
                 }
                 if crate::widgets::btn(ui, egui_phosphor::regular::COPY_SIMPLE, "Copy").clicked() {
                     ctx.copy_text(format!("Kitbag - {title}\n\n{text}"));
                     self.export_msg = None;
+                    toast = Some((true, "Copied".into()));
                 }
             });
             match &self.export_msg {
@@ -403,7 +415,7 @@ impl App {
                     let p = path.clone();
                     ui.horizontal_wrapped(|ui| {
                         ui.label(theme::ok_text("Saved:"));
-                        ui.monospace(p.display().to_string());
+                        ui.label(theme::mono(p.display().to_string()));
                         if crate::widgets::small_btn(ui, egui_phosphor::regular::FOLDER_OPEN, "Show in folder").clicked() {
                             platform::open_in_explorer(&p);
                         }
@@ -415,5 +427,8 @@ impl App {
                 None => {}
             }
         });
+        if let Some((ok, text)) = toast {
+            self.toasts.push(crate::widgets::Toast { ok, text, until: now + 3.5 });
+        }
     }
 }

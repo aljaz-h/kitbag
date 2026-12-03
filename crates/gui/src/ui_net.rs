@@ -20,14 +20,14 @@ if self.checks.is_empty() && !self.busy {
                         } else {
                             ui.label(theme::bad_text("FAIL"));
                         }
-                        ui.label(RichText::new(&c.name).strong());
+                        ui.label(RichText::new(&c.name).family(crate::theme::semibold_family()));
                         ui.label(theme::muted(&c.detail));
                     });
                 }
             });
             if !self.diagnosis.is_empty() {
                 crate::widgets::card(ui, |ui| {
-                    ui.label(RichText::new(&self.diagnosis).strong());
+                    ui.label(RichText::new(&self.diagnosis).family(crate::theme::semibold_family()));
                 });
             }
         }
@@ -56,7 +56,7 @@ if self.trace_result.is_none() && !self.busy {
                 return;
             }
             crate::widgets::card(ui, |ui| {
-                ui.label(RichText::new(&r.summary).strong());
+                ui.label(RichText::new(&r.summary).family(crate::theme::semibold_family()));
             });
             crate::widgets::card(ui, |ui| {
                 egui::Grid::new("tracegrid").num_columns(4).spacing([18.0, 4.0]).striped(true).show(ui, |ui| {

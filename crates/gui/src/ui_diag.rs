@@ -61,7 +61,7 @@ pub fn render_report(ui: &mut egui::Ui, r: &ToolReport, id: &str) -> Nav {
             ui.horizontal_wrapped(|ui| {
                 let worst = r.worst();
                 crate::charts::chip(ui, worst.label(), severity_color(worst));
-                ui.label(RichText::new(&r.summary).strong());
+                ui.label(RichText::new(&r.summary).family(crate::theme::semibold_family()));
             });
         });
     }
@@ -69,7 +69,7 @@ pub fn render_report(ui: &mut egui::Ui, r: &ToolReport, id: &str) -> Nav {
         crate::widgets::card(ui, |ui| {
             ui.horizontal_wrapped(|ui| {
                 crate::charts::chip(ui, f.severity.label(), severity_color(f.severity));
-                ui.label(RichText::new(&f.title).strong());
+                ui.label(RichText::new(&f.title).family(crate::theme::semibold_family()));
             });
             if !f.detail.is_empty() {
                 ui.label(&f.detail);
@@ -112,7 +112,7 @@ pub fn render_report(ui: &mut egui::Ui, r: &ToolReport, id: &str) -> Nav {
                         .num_columns(t.columns.len().max(1))
                         .show(ui, |ui| {
                             for c in &t.columns {
-                                ui.label(RichText::new(c).strong());
+                                ui.label(RichText::new(c).family(crate::theme::semibold_family()));
                             }
                             ui.end_row();
                             for row in &t.rows {
@@ -180,7 +180,7 @@ impl App {
             return;
         };
         crate::widgets::card(ui, |ui| {
-            ui.label(RichText::new(tool.title).strong());
+            ui.label(RichText::new(tool.title).family(crate::theme::semibold_family()));
             ui.label(theme::muted(tool.blurb));
             ui.horizontal_wrapped(|ui| {
                 if self.run_button(ui, &format!("Run: {}", tool.title)) {
@@ -288,7 +288,7 @@ impl App {
                     .add_enabled(
                         !self.busy,
                         egui::Button::new(
-                            RichText::new(format!("{}  Take snapshot", ic::CAMERA)).strong(),
+                            RichText::new(format!("{}  Take snapshot", ic::CAMERA)).family(crate::theme::semibold_family()),
                         ),
                     )
                     .clicked()
@@ -543,14 +543,14 @@ impl App {
         };
         let mut goto: Option<Page> = None;
         crate::widgets::card(ui, |ui| {
-            ui.label(RichText::new(g.title).size(18.0).strong());
+            ui.label(RichText::new(g.title).size(18.0).family(crate::theme::semibold_family()));
             ui.label(g.summary);
             ui.add_space(4.0);
             for (i, s) in g.steps.iter().enumerate() {
                 ui.horizontal_top(|ui| {
                     ui.label(
                         RichText::new(format!("{}.", i + 1))
-                            .strong()
+                            .family(crate::theme::semibold_family())
                             .color(theme::ACCENT),
                     );
                     ui.label(*s);
@@ -621,7 +621,7 @@ impl App {
             let found = found_all.get(ci).cloned().flatten();
             crate::widgets::card(ui, |ui| {
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new(c.name).strong());
+                    ui.label(RichText::new(c.name).family(crate::theme::semibold_family()));
                     match &found {
                         Some(_) => crate::charts::chip(ui, "FOUND", theme::OK),
                         None => crate::charts::chip(ui, "NOT FOUND", theme::MUTED),
@@ -686,7 +686,7 @@ impl App {
         for s in list {
             crate::widgets::card(ui, |ui| {
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new(&s.name).strong());
+                    ui.label(RichText::new(&s.name).family(crate::theme::semibold_family()));
                     if s.admin {
                         ui.label(theme::muted("admin"));
                     }
@@ -733,7 +733,7 @@ impl App {
             .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
             .show(ctx, |ui| {
                 ui.set_max_width(440.0);
-                ui.label(RichText::new(&s.name).strong());
+                ui.label(RichText::new(&s.name).family(crate::theme::semibold_family()));
                 ui.label(&s.description);
                 ui.label(theme::muted(format!(
                     "File: {}\nSHA-256: {}",
@@ -746,7 +746,7 @@ impl App {
                 }
                 ui.add_space(8.0);
                 ui.horizontal(|ui| {
-                    if ui.button(RichText::new("Run script").strong()).clicked() {
+                    if ui.button(RichText::new("Run script").family(crate::theme::semibold_family())).clicked() {
                         run = true;
                     }
                     if crate::widgets::btn(ui, ic::X, "Cancel").clicked() {

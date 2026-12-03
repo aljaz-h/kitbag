@@ -7,46 +7,69 @@ use kitbag_core::repair;
 
 fn note(ui: &mut egui::Ui, text: &str) {
     crate::widgets::card(ui, |ui| {
-        ui.label(theme::muted(text));
+        ui.label(theme::dim(text));
     });
 }
 
+/// A tool could not run: the reason, as a warning row.
 pub(crate) fn error_card(ui: &mut egui::Ui, e: &str) {
-    crate::widgets::card(ui, |ui| {
-        ui.label(theme::warn_text(e));
-    });
+    crate::widgets::issue_row(ui, crate::widgets::Severity::Check, "Could not finish", e, None);
+    ui.add_space(theme::GAP - ui.spacing().item_spacing.y);
 }
 
 impl App {
     pub(crate) fn ui_sys_startup(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
-        if self.run_button(ui, "List startup programs") {
-            self.spawn(ctx, "Reading startup programs", |_| Msg::Startup(kitbag_core::startup::list()));
-        }
-        ui.label(theme::muted("To turn one off, use Task Manager > Startup apps. Kitbag only shows the list."));
+        use crate::widgets as w;
+        crate::widgets::card(ui, |ui| {
+            if self.run_button(ui, "List startup programs") {
+                self.spawn(ctx, "Reading startup programs", |_| Msg::Startup(kitbag_core::startup::list()));
+            }
+            ui.label(theme::muted("To turn one off, use Task Manager > Startup apps. Kitbag only shows the list."));
+        });
         match self.startup.clone() {
             Some(Err(e)) => error_card(ui, &e),
             Some(Ok(v)) if v.is_empty() => note(ui, "No startup entries found."),
-            Some(Ok(v)) => {
+            Some(Ok(mut v)) => {
                 let missing = v.iter().filter(|i| i.target_missing).count();
-                crate::charts::tile_row(ui, &[
-                    ("START WITH WINDOWS", v.len().to_string(), "programs", theme::TEXT),
-                    ("PROGRAM MISSING", missing.to_string(), "safe to remove", if missing > 0 { theme::WARN } else { theme::OK }),
+                w::tile_row(ui, &[
+                    ("Start with Windows", v.len().to_string(), "programs", theme::TEXT),
+                    ("Program missing", missing.to_string(), "safe to remove", if missing > 0 { theme::WARN } else { theme::OK }),
                 ]);
-                ui.add_space(6.0);
-                let rows: Vec<Vec<Cell>> = v
-                    .iter()
-                    .map(|i| {
-                        vec![
-                            if i.target_missing { Cell::chip("MISSING", theme::WARN).sort_by(SortKey::Num(0.0)) } else { Cell::chip("OK", theme::OK).sort_by(SortKey::Num(1.0)) },
-                            Cell::text(i.name.clone()).strong(),
-                            Cell::text(i.scope.clone()).color(theme::MUTED),
-                            Cell::text(i.command.clone()).mono(),
-                            Cell::text(i.location.clone()).color(theme::MUTED),
-                        ]
-                    })
-                    .collect();
-                crate::widgets::card(ui, |ui| {
-                    self.table(ui, "startuptable", &[col("Status"), col_w("Name", 30), col("Applies to"), col_w("Command", 60), col_w("Where it is set", 40)], &rows, true);
+                ui.add_space(theme::GAP - ui.spacing().item_spacing.y);
+                // Missing programs first, then by name.
+                v.sort_by(|a, b| b.target_missing.cmp(&a.target_missing).then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase())));
+                w::card(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.label(theme::card_title("Programs"));
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            w::input_w(ui, &mut self.startup_filter, "Filter by name or command", "Filter startup programs", 260.0);
+                        });
+                    });
+                    let f = self.startup_filter.trim().to_lowercase();
+                    let shown: Vec<_> = v.iter().filter(|i| f.is_empty() || i.name.to_lowercase().contains(&f) || i.command.to_lowercase().contains(&f)).collect();
+                    if shown.is_empty() {
+                        ui.label(theme::dim("Nothing matches the filter."));
+                    }
+                    for (k, i) in shown.iter().enumerate() {
+                        w::expandable_rich(
+                            ui,
+                            ("startup", k, &i.name),
+                            false,
+                            |ui| {
+                                w::badge_slot(ui, if i.target_missing { w::Status::Missing } else { w::Status::Ok }, 92.0);
+                                ui.label(theme::semibold(&i.name, theme::T_BODY).color(theme::TEXT));
+                                ui.label(theme::muted(&i.scope))
+                            },
+                            &format!("{}{}", i.name, if i.target_missing { ", program missing" } else { "" }),
+                            |ui| {
+                                w::kv_list(ui, &[("Command", i.command.clone()), ("Where it is set", i.location.clone()), ("Applies to", i.scope.clone())]);
+                                if i.target_missing {
+                                    ui.label(theme::warn_text("The program this entry starts is not on the disk any more, so the entry does nothing. It is safe to remove in Task Manager or Autoruns."));
+                                }
+                            },
+                        );
+                        ui.add_space(theme::S1);
+                    }
                 });
             }
             None => crate::charts::empty_state(ui, egui_phosphor::regular::ROCKET_LAUNCH, "Not listed yet", "List the programs that launch with Windows, and find leftovers from programs you removed."),
@@ -75,8 +98,8 @@ impl App {
                     crate::widgets::card(ui, |ui| {
                         ui.horizontal(|ui| {
                             let col = if g.level == "Critical" { theme::FIX } else { theme::WARN };
-                            ui.label(RichText::new(format!("{}x", g.count)).strong().color(col));
-                            ui.label(RichText::new(&g.provider).strong());
+                            ui.label(RichText::new(format!("{}x", g.count)).family(crate::theme::semibold_family()).color(col));
+                            ui.label(RichText::new(&g.provider).family(crate::theme::semibold_family()));
                             ui.label(theme::muted(format!("ID {}  |  latest {}", g.id, g.latest.replace('T', " "))));
                         });
                         if let Some(x) = &g.explanation {
@@ -101,7 +124,7 @@ impl App {
             Some(Ok(r)) => {
                 crate::widgets::card(ui, |ui| {
                     for a in &r.advice {
-                        ui.label(RichText::new(a).strong());
+                        ui.label(RichText::new(a).family(crate::theme::semibold_family()));
                     }
                 });
                 let s = &r.status;
@@ -184,7 +207,7 @@ impl App {
         for r in repair::all() {
             crate::widgets::card(ui, |ui| {
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new(r.title).strong());
+                    ui.label(RichText::new(r.title).family(crate::theme::semibold_family()));
                     if r.needs_admin {
                         ui.label(theme::muted("admin"));
                     }
@@ -240,7 +263,7 @@ impl App {
                         Condition::Unknown => theme::MUTED,
                     };
                     if let Some(h) = b.health_percent {
-                        ui.label(RichText::new(format!("{h:.0}% of original capacity")).size(20.0).strong().color(col));
+                        ui.label(RichText::new(format!("{h:.0}% of original capacity")).size(20.0).family(crate::theme::semibold_family()).color(col));
                         crate::charts::meter(ui, (h / 100.0) as f32, col, 12.0);
                     }
                     ui.label(&b.advice);
@@ -259,53 +282,79 @@ impl App {
     }
 
     pub(crate) fn ui_sys_services(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
-        crate::widgets::card(ui, |ui| {
-            ui.horizontal(|ui| {
-                if self.run_button(ui, "List services") {
-                    self.spawn(ctx, "Reading services", |_| Msg::Services(kitbag_core::services::list()));
-                }
-                ui.selectable_value(&mut self.services_mode, 0, "Problems");
-                ui.selectable_value(&mut self.services_mode, 1, "Running");
-                ui.selectable_value(&mut self.services_mode, 2, "All");
-                crate::widgets::named(ui.add(egui::TextEdit::singleline(&mut self.services_filter).hint_text("Filter by name...").desired_width(200.0)), "Filter services by name");
-            });
-            ui.label(theme::muted("\"Problems\" = set to start automatically but not running. Some are meant to stop after their job is done. Kitbag only shows services; use services.msc to change them."));
+        use crate::widgets as w;
+        w::card(ui, |ui| {
+            if self.run_button(ui, "List services") {
+                self.spawn(ctx, "Reading services", |_| Msg::Services(kitbag_core::services::list()));
+            }
+            ui.label(theme::muted("Kitbag only shows services; use services.msc to change them."));
         });
         match self.services.clone() {
             Some(Err(e)) => error_card(ui, &e),
             Some(Ok(v)) => {
+                let problems = v.iter().filter(|s| s.problem).count();
+                let running = v.iter().filter(|s| s.state.eq_ignore_ascii_case("Running")).count();
+                w::tile_row(ui, &[
+                    ("Services", v.len().to_string(), "", theme::TEXT),
+                    ("Running", running.to_string(), "", theme::OK),
+                    ("Automatic but stopped", problems.to_string(), "", if problems > 0 { theme::WARN } else { theme::OK }),
+                ]);
+                ui.add_space(theme::GAP - ui.spacing().item_spacing.y);
                 let f = self.services_filter.trim().to_lowercase();
-                let mode = self.services_mode;
-                let shown: Vec<_> = v
-                    .iter()
-                    .filter(|s| match mode {
-                        0 => s.problem,
-                        1 => s.state.eq_ignore_ascii_case("Running"),
-                        _ => true,
-                    })
-                    .filter(|s| f.is_empty() || s.name.to_lowercase().contains(&f) || s.display_name.to_lowercase().contains(&f))
-                    .collect();
-                ui.label(theme::muted(format!("{} of {} services shown, {} flagged", shown.len(), v.len(), v.iter().filter(|s| s.problem).count())));
-                let rows: Vec<Vec<Cell>> = shown
-                    .iter()
-                    .map(|s| {
-                        let state = if s.problem {
-                            Cell::chip(s.state.to_uppercase(), theme::WARN).sort_by(SortKey::Num(0.0))
-                        } else if s.state.eq_ignore_ascii_case("Running") {
-                            Cell::chip("RUNNING", theme::OK).sort_by(SortKey::Num(1.0))
-                        } else {
-                            Cell::chip(s.state.to_uppercase(), theme::MUTED).sort_by(SortKey::Num(2.0))
-                        };
+                let matches = |s: &&kitbag_core::services::ServiceInfo| f.is_empty() || s.name.to_lowercase().contains(&f) || s.display_name.to_lowercase().contains(&f);
+                let flagged: Vec<_> = v.iter().filter(|s| s.problem).filter(matches).collect();
+                let stopped: Vec<_> = v.iter().filter(|s| !s.problem && !s.state.eq_ignore_ascii_case("Running")).filter(matches).collect();
+                let runs: Vec<_> = v.iter().filter(|s| s.state.eq_ignore_ascii_case("Running")).filter(matches).collect();
+                w::card(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.label(theme::card_title("Services"));
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            w::input_w(ui, &mut self.services_filter, "Filter by name", "Filter services by name", 240.0);
+                        });
+                    });
+                    let row = |s: &kitbag_core::services::ServiceInfo| {
                         vec![
-                            Cell::text(format!("{}  ({})", s.display_name, s.name)).strong(),
-                            state,
+                            Cell::text(s.display_name.clone()).strong(),
+                            Cell::text(s.name.clone()).mono().color(theme::MUTED),
                             Cell::text(s.start_mode.clone()),
                             Cell::text(s.account.clone()).color(theme::MUTED),
                         ]
-                    })
-                    .collect();
-                crate::widgets::card(ui, |ui| {
-                    self.table(ui, "svctable", &[col_w("Service", 60), col("State"), col("Starts"), col_w("Runs as", 30)], &rows, false);
+                    };
+                    let cols = [col_w("Service", 50), col_w("Name", 30), col("Starts"), col_w("Runs as", 30)];
+                    if !flagged.is_empty() {
+                        w::expandable_rich(
+                            ui,
+                            "svc-flagged",
+                            true,
+                            |ui| {
+                                w::badge(ui, w::Status::Check);
+                                ui.label(RichText::new(format!("{} automatic services are not running", flagged.len())).color(theme::TEXT))
+                            },
+                            "Automatic services that are not running",
+                            |ui| {
+                                ui.label(theme::muted("Set to start automatically but not running. Some are meant to stop after their job is done (for example update services)."));
+                                let rows: Vec<Vec<Cell>> = flagged.iter().map(|s| row(s)).collect();
+                                self.table(ui, "svc-flagged", &cols, &rows, false);
+                            },
+                        );
+                        ui.add_space(theme::S2);
+                    }
+                    if !stopped.is_empty() {
+                        w::expandable(ui, "svc-stopped", &format!("{} other services are stopped (manual or disabled)", stopped.len()), false, |ui| {
+                            let rows: Vec<Vec<Cell>> = stopped.iter().map(|s| row(s)).collect();
+                            self.table(ui, "svc-stopped", &cols, &rows, false);
+                        });
+                        ui.add_space(theme::S2);
+                    }
+                    if !runs.is_empty() {
+                        w::expandable(ui, "svc-running", &format!("{} services are running", runs.len()), false, |ui| {
+                            let rows: Vec<Vec<Cell>> = runs.iter().map(|s| row(s)).collect();
+                            self.table(ui, "svc-running", &cols, &rows, false);
+                        });
+                    }
+                    if flagged.is_empty() && stopped.is_empty() && runs.is_empty() {
+                        ui.label(theme::dim("Nothing matches the filter."));
+                    }
                 });
             }
             None => crate::charts::empty_state(ui, egui_phosphor::regular::GEAR_SIX, "Not listed yet", "List Windows services and spot automatic ones that are not running."),
@@ -376,7 +425,7 @@ impl App {
             Some(Ok(r)) => {
                 crate::widgets::card(ui, |ui| {
                     ui.horizontal(|ui| {
-                        ui.label(RichText::new(&r.ip).size(22.0).strong());
+                        ui.label(RichText::new(&r.ip).size(22.0).family(crate::theme::semibold_family()));
                         if crate::widgets::small_btn(ui, egui_phosphor::regular::COPY_SIMPLE, "Copy").clicked() {
                             ctx.copy_text(r.ip.clone());
                         }
@@ -410,7 +459,7 @@ impl App {
             .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
             .show(ctx, |ui| {
                 ui.set_max_width(420.0);
-                ui.label(RichText::new(r.title).strong());
+                ui.label(RichText::new(r.title).family(crate::theme::semibold_family()));
                 ui.label(r.description);
                 if r.needs_reboot {
                     ui.label(theme::warn_text("A restart is needed afterwards for this to take effect."));
@@ -423,7 +472,7 @@ impl App {
                 }
                 ui.add_space(8.0);
                 ui.horizontal(|ui| {
-                    if ui.button(RichText::new("Run fix").strong()).clicked() {
+                    if ui.button(RichText::new("Run fix").family(crate::theme::semibold_family())).clicked() {
                         run = true;
                     }
                     if crate::widgets::btn(ui, egui_phosphor::regular::X, "Cancel").clicked() {

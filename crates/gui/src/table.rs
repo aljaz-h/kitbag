@@ -256,6 +256,15 @@ pub fn data_table(ui: &mut egui::Ui, id: &str, st: &mut TableState, cols: &[Col]
     }
 }
 
+/// `data_table` that keeps its sort and filter in egui's memory (for tables drawn where the
+/// page's own state cannot be borrowed).
+pub fn data_table_mem(ui: &mut egui::Ui, id: &str, cols: &[Col], rows: &[Vec<Cell>], show_filter: bool) {
+    let key = egui::Id::new(("table-state", id));
+    let mut st: TableState = ui.data_mut(|d| d.get_temp::<TableState>(key)).unwrap_or_default();
+    data_table(ui, id, &mut st, cols, rows, show_filter);
+    ui.data_mut(|d| d.insert_temp(key, st));
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

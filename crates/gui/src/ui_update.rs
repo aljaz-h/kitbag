@@ -172,7 +172,7 @@ impl App {
         let key_ok = selfupdate::verify::builtin_key().is_ok();
         let policy_block = selfupdate::allowed().err();
         ui.add_space(6.0);
-        ui.label(RichText::new(format!("Version {} is available (you have {current})", i.version)).strong().color(theme::OK));
+        ui.label(RichText::new(format!("Version {} is available (you have {current})", i.version)).family(crate::theme::semibold_family()).color(theme::OK));
         if i.published.len() >= 10 {
             ui.label(theme::muted(format!("Published {}", &i.published[..10])));
         }
@@ -200,7 +200,7 @@ impl App {
                 }
                 ui.horizontal(|ui| {
                     let can = policy_block.is_none() && key_ok;
-                    let r = ui.add_enabled(can, egui::Button::new(RichText::new(format!("{}  Update now", ic::DOWNLOAD_SIMPLE)).strong()));
+                    let r = ui.add_enabled(can, egui::Button::new(RichText::new(format!("{}  Update now", ic::DOWNLOAD_SIMPLE)).family(crate::theme::semibold_family())));
                     r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, can, "Update now"));
                     if r.clicked() {
                         start = true;
@@ -242,7 +242,7 @@ impl App {
                     ui.label(theme::warn_text("A fix, scan or test is still running. Restart is available when it finishes."));
                 }
                 let can = self.can_restart();
-                let r = ui.add_enabled(can, egui::Button::new(RichText::new(format!("{}  Restart now", ic::ARROW_CLOCKWISE)).strong()));
+                let r = ui.add_enabled(can, egui::Button::new(RichText::new(format!("{}  Restart now", ic::ARROW_CLOCKWISE)).family(crate::theme::semibold_family())));
                 r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, can, "Restart now"));
                 if r.clicked() {
                     restart = true;

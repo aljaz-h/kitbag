@@ -85,26 +85,7 @@ pub fn empty_state(ui: &mut egui::Ui, _icon: &str, title: &str, text: &str) {
     widgets::empty_state(ui, title, text, None);
 }
 
-/// Green, amber, red or grey for a health status.
-pub fn health_color(h: kitbag_core::healthreport::Health) -> Color32 {
-    use kitbag_core::healthreport::Health;
-    match h {
-        Health::Good => theme::OK,
-        Health::Warning => theme::WARN,
-        Health::Bad => theme::FIX,
-        Health::Unknown => theme::MUTED,
-    }
-}
 
-pub fn health_label(h: kitbag_core::healthreport::Health) -> &'static str {
-    use kitbag_core::healthreport::Health;
-    match h {
-        Health::Good => "OK",
-        Health::Warning => "Check",
-        Health::Bad => "Fix",
-        Health::Unknown => "Not checked",
-    }
-}
 
 pub fn health_status(h: kitbag_core::healthreport::Health) -> widgets::Status {
     use kitbag_core::healthreport::Health;

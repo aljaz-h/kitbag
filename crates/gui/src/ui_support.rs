@@ -74,7 +74,7 @@ impl App {
                     ui.label("A crash report was saved. It stays on this computer; nothing was sent.");
                     if !headline.is_empty() {
                         ui.add_space(6.0);
-                        ui.label(RichText::new(headline).strong().color(theme::FIX));
+                        ui.label(RichText::new(headline).family(crate::theme::semibold_family()).color(theme::FIX));
                     }
                     if !at.is_empty() {
                         ui.label(theme::muted(at).monospace());
@@ -134,7 +134,7 @@ impl App {
         let mut retry = false;
         let mut folder = false;
         crate::widgets::card(ui, |ui| {
-            ui.label(RichText::new(format!("{}  This page hit an internal error", ic::WARNING)).strong().color(theme::FIX));
+            ui.label(RichText::new(format!("{}  This page hit an internal error", ic::WARNING)).family(crate::theme::semibold_family()).color(theme::FIX));
             ui.add_space(4.0);
             ui.label(theme::muted(msg).monospace());
             ui.add_space(6.0);
@@ -268,7 +268,7 @@ impl App {
         let mut open_report: Option<PathBuf> = None;
 
         crate::widgets::card(ui, |ui| {
-            ui.label(RichText::new(format!("Kitbag {}", version())).strong());
+            ui.label(RichText::new(format!("Kitbag {}", version())).family(crate::theme::semibold_family()));
             ui.label(theme::muted(format!("Reports and the log are kept in {}", dir.display())).monospace());
             ui.add_space(6.0);
             ui.horizontal_wrapped(|ui| {
@@ -310,7 +310,7 @@ impl App {
                         ui.horizontal_top(|ui| {
                             crate::charts::status_dot(ui, color, 14.0);
                             ui.vertical(|ui| {
-                                ui.label(RichText::new(&c.name).strong());
+                                ui.label(RichText::new(&c.name).family(crate::theme::semibold_family()));
                                 ui.label(theme::muted(&c.detail));
                             });
                         });
@@ -373,7 +373,7 @@ impl App {
             ui.label(theme::muted("The only internet requests Kitbag makes are the public IP lookup and the update check, each only when you ask."));
             ui.add_space(4.0);
             let shown = proxy.url.as_deref().map(kitbag_core::http::redact_proxy).unwrap_or_else(|| "none (direct connection)".into());
-            ui.label(RichText::new(format!("Proxy in use: {shown}")).strong());
+            ui.label(RichText::new(format!("Proxy in use: {shown}")).family(crate::theme::semibold_family()));
             ui.label(theme::muted(format!("Source: {}", proxy.source)));
             if let Some(n) = &proxy.note {
                 ui.label(theme::warn_text(n));
@@ -407,7 +407,7 @@ impl App {
             }
             for (k, v, src) in pol.describe() {
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new(k).strong());
+                    ui.label(RichText::new(k).family(crate::theme::semibold_family()));
                     ui.label(v);
                     ui.label(theme::muted(format!("({src})")));
                 });

@@ -102,7 +102,7 @@ impl App {
                     ("Ctrl + / Ctrl -", "make everything larger or smaller"),
                     ("Esc", "close a window or the tool finder"),
                 ] {
-                    ui.label(RichText::new(k).strong());
+                    ui.label(RichText::new(k).family(crate::theme::semibold_family()));
                     ui.label(what);
                     ui.end_row();
                 }
@@ -197,7 +197,7 @@ impl App {
                 let r = ui.add(egui::Image::new(&logo).fit_to_exact_size(egui::vec2(72.0, 72.0)));
                 r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Other, true, "Kitbag logo: a first-aid toolbox"));
                 ui.vertical(|ui| {
-                    ui.label(RichText::new("Kitbag").size(26.0).strong().color(theme::ACCENT));
+                    ui.label(RichText::new("Kitbag").size(26.0).family(crate::theme::semibold_family()).color(theme::ACCENT));
                     ui.label("A portable IT troubleshooting toolkit for Windows.");
                     ui.label(theme::muted(format!("Version {}  (build {})  {}", version(), commit(), if platform::installed() { "installed" } else { "portable" })));
                 });
@@ -243,7 +243,7 @@ impl App {
         crate::widgets::card(ui, |ui| {
             egui::Grid::new("credits").num_columns(2).spacing([16.0, 8.0]).show(ui, |ui| {
                 for (who, what) in CREDITS {
-                    ui.label(RichText::new(*who).strong());
+                    ui.label(RichText::new(*who).family(crate::theme::semibold_family()));
                     ui.label(*what);
                     ui.end_row();
                 }

@@ -31,7 +31,7 @@ impl App {
         for v in self.volumes.clone() {
             crate::widgets::card(ui, |ui| {
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new(&v.mount).strong());
+                    ui.label(RichText::new(&v.mount).family(crate::theme::semibold_family()));
                     ui.label(theme::muted(format!("{}  {}{}", v.fs, v.kind, if v.removable { "  removable" } else { "" })));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         ui.label(format!("{} free of {}", human_bytes(v.free_bytes), human_bytes(v.total_bytes)));
@@ -61,7 +61,7 @@ impl App {
                 for d in list {
                     crate::widgets::card(ui, |ui| {
                         ui.horizontal(|ui| {
-                            ui.label(RichText::new(&d.name).strong());
+                            ui.label(RichText::new(&d.name).family(crate::theme::semibold_family()));
                             ui.label(theme::muted(format!("{} {}  {}", d.media, d.bus, human_bytes(d.size_bytes))));
                             let healthy = d.health.eq_ignore_ascii_case("healthy");
                             let t = format!("{} ({})", d.health, d.status);
@@ -189,7 +189,7 @@ if self.tree.is_none() && !self.busy {
             Some(g) if g.is_empty() => empty_note(ui, "No duplicates found."),
             Some(g) => {
                 let wasted: u64 = g.iter().map(|x| x.wasted).sum();
-                ui.label(RichText::new(format!("{} groups - {} could be reclaimed", g.len(), human_bytes(wasted))).strong());
+                ui.label(RichText::new(format!("{} groups - {} could be reclaimed", g.len(), human_bytes(wasted))).family(crate::theme::semibold_family()));
                 for (i, grp) in g.iter().take(300).enumerate() {
                     crate::widgets::card(ui, |ui| {
                         egui::CollapsingHeader::new(format!(
@@ -243,7 +243,7 @@ if self.tree.is_none() && !self.busy {
             let t = self.cleanup_targets[i].clone();
             crate::widgets::card(ui, |ui| {
                 ui.horizontal(|ui| {
-                    ui.checkbox(&mut self.cleanup_sel[i], RichText::new(t.name).strong());
+                    ui.checkbox(&mut self.cleanup_sel[i], RichText::new(t.name).family(crate::theme::semibold_family()));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| match self.cleanup_stats[i] {
                         Some(s) => {
                             ui.label(mono(format!("{}  ({} files)", human_bytes(s.bytes), s.files)));
@@ -300,8 +300,8 @@ if self.tree.is_none() && !self.busy {
                             Verdict::Unknown => ("UNKNOWN", theme::MUTED),
                         };
                         ui.horizontal(|ui| {
-                            ui.label(RichText::new(txt).strong().color(col));
-                            ui.label(RichText::new(&d.model).strong());
+                            ui.label(RichText::new(txt).family(crate::theme::semibold_family()).color(col));
+                            ui.label(RichText::new(&d.model).family(crate::theme::semibold_family()));
                             ui.label(theme::muted(&d.device));
                             if let Some(c) = d.capacity_bytes {
                                 ui.label(theme::muted(human_bytes(c)));

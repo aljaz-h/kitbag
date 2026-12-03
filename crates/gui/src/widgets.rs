@@ -115,8 +115,7 @@ pub fn centered(ui: &mut Ui, avail: f32, add: impl FnOnce(&mut Ui)) {
 pub fn text_row<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
     ui.scope(|ui| {
         ui.spacing_mut().interact_size.y = 18.0;
-        let r = ui.horizontal(add).inner;
-        r
+        ui.horizontal(add).inner
     })
     .inner
 }
@@ -306,6 +305,17 @@ pub fn badge(ui: &mut Ui, s: Status) -> Response {
     pill(ui, icon, word, fg, bg)
 }
 
+/// A badge in a fixed-width slot, so the text after a column of badges lines up.
+pub fn badge_slot(ui: &mut Ui, s: Status, width: f32) -> Response {
+    let (icon, word, fg, bg) = s.style();
+    let (rect, resp) = ui.allocate_exact_size(egui::vec2(width, 22.0), Sense::hover());
+    if ui.is_rect_visible(rect) {
+        paint_pill(ui.painter(), rect.left_center(), icon, word, fg, bg);
+    }
+    resp.widget_info(|| WidgetInfo::labeled(WidgetType::Label, true, word));
+    resp
+}
+
 /// A wrapping row of pills (rows are pill height, not control height).
 pub fn pill_row(ui: &mut Ui, add: impl FnOnce(&mut Ui)) {
     ui.scope(|ui| {
@@ -349,16 +359,7 @@ pub fn paint_pill(p: &egui::Painter, left_center: egui::Pos2, icon: &str, text: 
 
 /// Word and icon for a status pill from its colour and text ("CHECK" becomes "Check").
 pub fn status_words(text: &str, fg: Color32) -> (&'static str, String) {
-    let word = if text.len() > 2 && text.chars().all(|c| !c.is_lowercase()) {
-        let mut w = text.to_lowercase();
-        if let Some(f) = w.get_mut(0..1) {
-            f.make_ascii_uppercase();
-        }
-        w
-    } else {
-        text.to_string()
-    };
-    (icon_for(fg), word)
+    (icon_for(fg), sentence_case(text))
 }
 
 /// The tinted background that goes with a status colour.
@@ -989,11 +990,25 @@ pub fn stat_tile(ui: &mut Ui, width: f32, label: &str, value: &str, unit: &str, 
     let (r, resp) = ui.allocate_exact_size(egui::vec2(width, 76.0), Sense::hover());
     let p = ui.painter();
     p.rect_filled(r, R_ROW, RAISED);
-    p.text(r.min + egui::vec2(S4, S3), Align2::LEFT_TOP, label, font(T_LABEL), MUTED);
+    let label = sentence_case(label);
+    p.text(r.min + egui::vec2(S4, S3), Align2::LEFT_TOP, &label, font(T_LABEL), MUTED);
     let big = p.text(r.min + egui::vec2(S4, 30.0), Align2::LEFT_TOP, value, font_semibold(T_STAT), color);
     p.text(egui::pos2(big.right() + 6.0, big.bottom() - 6.0), Align2::LEFT_BOTTOM, unit, font(T_LABEL), MUTED);
     let t = format!("{label}: {value} {unit}");
     resp.widget_info(|| WidgetInfo::labeled(WidgetType::Label, true, &t));
+}
+
+/// "MEMORY IN USE" becomes "Memory in use"; other text is unchanged.
+pub fn sentence_case(s: &str) -> String {
+    if s.chars().any(|c| c.is_lowercase()) || s.len() <= 3 {
+        return s.to_string();
+    }
+    let lower = s.to_lowercase();
+    let mut c = lower.chars();
+    match c.next() {
+        Some(f) => f.to_uppercase().collect::<String>() + c.as_str(),
+        None => String::new(),
+    }
 }
 
 /// A row of equally wide stat tiles: (label, value, unit, colour). Two rows when narrow.
@@ -1050,13 +1065,12 @@ pub fn expandable_rich<R>(
         ui.set_width(ui.available_width());
         ui.horizontal(|ui| {
             ui.set_min_height(CONTROL_H);
-            let w = ui.available_width() - 24.0;
-            ui.allocate_ui_with_layout(egui::vec2(w, CONTROL_H), egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                summary(ui);
-            });
-            ui.label(RichText::new(if open { ic::CARET_UP } else { ic::CARET_DOWN }).color(MUTED));
+            ui.set_max_width(ui.available_width() - 28.0);
+            summary(ui);
         });
     });
+    let caret_at = egui::pos2(ir.response.rect.right() - S3, ir.response.rect.center().y);
+    ui.painter().text(caret_at, Align2::RIGHT_CENTER, if open { ic::CARET_UP } else { ic::CARET_DOWN }, font(T_BODY), MUTED);
     let resp = ui.interact(ir.response.rect, id.with("hdr"), Sense::click());
     resp.widget_info(|| WidgetInfo::selected(WidgetType::CollapsingHeader, true, open, name));
     if resp.hovered() {
