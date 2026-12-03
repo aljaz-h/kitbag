@@ -104,7 +104,9 @@ try {
   $r = & "$root\app1b\kb.exe" update --recover 2>&1 | Out-String
   Write-Host $r
   Need ($r -match 'rolled back') 'recover reports a roll back'
-  Need ((Fingerprint "$root\app1b") -eq $before) 'recover restores every file exactly'
+  $after = Fingerprint "$root\app1b"
+  if ($after -ne $before) { Write-Host "--- before"; Write-Host $before; Write-Host "--- after"; Write-Host $after; Write-Host "--- tree"; Get-ChildItem "$root\app1b" -Recurse -Force | ForEach-Object { $_.FullName } | Write-Host }
+  Need ($after -eq $before) 'recover restores every file exactly'
 
   # 3. Bad downloads and signatures: nothing is installed, nothing changes.
   $cases = @(
