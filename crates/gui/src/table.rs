@@ -118,7 +118,7 @@ pub fn data_table(ui: &mut egui::Ui, id: &str, st: &mut TableState, cols: &[Col]
     if show_filter {
         ui.horizontal(|ui| {
             ui.label(egui::RichText::new(egui_phosphor::regular::FUNNEL).color(theme::MUTED));
-            ui.add(egui::TextEdit::singleline(&mut st.filter).hint_text("Filter...").desired_width(220.0));
+            crate::theme::named(ui.add(egui::TextEdit::singleline(&mut st.filter).hint_text("Filter...").desired_width(220.0)), "Filter the table");
             if !st.filter.is_empty() && crate::theme::icon_button(ui, egui_phosphor::regular::X, "Clear filter").clicked() {
                 st.filter.clear();
             }

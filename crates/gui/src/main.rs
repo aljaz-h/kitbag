@@ -629,7 +629,7 @@ impl App {
         theme::card(ui, |ui| {
             ui.horizontal(|ui| {
                 ui.label(theme::muted("Target"));
-                ui.add(egui::TextEdit::singleline(&mut self.disk_path).desired_width(ui.available_width() - 120.0));
+                crate::theme::named(ui.add(egui::TextEdit::singleline(&mut self.disk_path).desired_width(ui.available_width() - 120.0)), "Folder to scan");
                 egui::ComboBox::from_id_salt("drivepick")
                     .selected_text("Drives")
                     .width(80.0)
@@ -647,7 +647,9 @@ impl App {
     }
 
     fn run_button(&self, ui: &mut egui::Ui, label: &str) -> bool {
-        ui.add_enabled(!self.busy, egui::Button::new(RichText::new(format!("{}  {}", egui_phosphor::regular::PLAY, label)).strong())).clicked()
+        let r = ui.add_enabled(!self.busy, egui::Button::new(RichText::new(format!("{}  {}", egui_phosphor::regular::PLAY, label)).strong()));
+        r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, !self.busy, label));
+        r.clicked()
     }
 }
 
@@ -802,7 +804,7 @@ impl App {
                 });
                 ui.label(theme::muted("IT troubleshooting toolkit"));
                 ui.add_space(8.0);
-                ui.add(
+                crate::theme::named_add(ui, "Search tools",
                     egui::TextEdit::singleline(&mut self.nav_filter)
                         .hint_text("Search tools...")
                         .desired_width(f32::INFINITY),
@@ -939,7 +941,7 @@ impl App {
                                 system::human_bytes(p.bytes())
                             )));
                         }
-                        if ui.button(format!("{}  Cancel", egui_phosphor::regular::X)).clicked() {
+                        if crate::theme::btn(ui, egui_phosphor::regular::X, "Cancel").clicked() {
                             self.progress.cancel();
                         }
                     } else if !self.status.is_empty() {
@@ -983,7 +985,7 @@ impl App {
                     if ui.button(RichText::new("Delete files").color(theme::BAD).strong()).clicked() {
                         run = true;
                     }
-                    if ui.button(format!("{}  Cancel", egui_phosphor::regular::X)).clicked() {
+                    if crate::theme::btn(ui, egui_phosphor::regular::X, "Cancel").clicked() {
                         close = true;
                     }
                 });

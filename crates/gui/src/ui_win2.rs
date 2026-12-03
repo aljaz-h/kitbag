@@ -184,7 +184,7 @@ impl App {
                 if self.run_button(ui, "Check for updates") {
                     self.spawn(ctx, "Checking for updates (winget)", |_| Msg::Updates(kitbag_core::software::updates()));
                 }
-                ui.add(egui::TextEdit::singleline(&mut self.software_filter).hint_text("Filter by name...").desired_width(200.0));
+                crate::theme::named(ui.add(egui::TextEdit::singleline(&mut self.software_filter).hint_text("Filter by name...").desired_width(200.0)), "Filter software by name");
             });
             ui.label(theme::muted("Update check uses winget and can take up to a minute. Kitbag only lists updates; it does not install anything."));
         });
@@ -269,7 +269,7 @@ impl App {
         let running = self.ping_running.load(Ordering::Relaxed);
         theme::card(ui, |ui| {
             ui.horizontal(|ui| {
-                ui.add_enabled(!running, egui::TextEdit::singleline(&mut self.ping_host).desired_width(260.0));
+                crate::theme::named(ui.add_enabled(!running, egui::TextEdit::singleline(&mut self.ping_host).desired_width(260.0)), "Host to ping");
                 if !running {
                     if ui.button(RichText::new(format!("{}  Start", egui_phosphor::regular::PLAY)).strong()).clicked() {
                         self.start_ping(ctx);

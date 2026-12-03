@@ -36,7 +36,7 @@ if self.checks.is_empty() && !self.busy {
     pub(crate) fn ui_net_trace(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         theme::card(ui, |ui| {
             ui.horizontal(|ui| {
-                ui.add(egui::TextEdit::singleline(&mut self.trace_host).desired_width(320.0));
+                crate::theme::named(ui.add(egui::TextEdit::singleline(&mut self.trace_host).desired_width(320.0)), "Host to trace");
                 if self.run_button(ui, "Trace route") {
                     let h = self.trace_host.trim().to_string();
                     self.trace_result = None;
@@ -93,7 +93,7 @@ if self.trace_result.is_none() && !self.busy {
     pub(crate) fn ui_net_dns(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         theme::card(ui, |ui| {
             ui.horizontal(|ui| {
-                ui.add(egui::TextEdit::singleline(&mut self.dns_host).desired_width(320.0));
+                crate::theme::named(ui.add(egui::TextEdit::singleline(&mut self.dns_host).desired_width(320.0)), "Name to look up");
                 if self.run_button(ui, "Resolve") {
                     let h = self.dns_host.trim().to_string();
                     self.spawn(ctx, "Resolving", move |_| Msg::Dns(net::dns_lookup(&h)));
@@ -119,10 +119,10 @@ if self.trace_result.is_none() && !self.busy {
         theme::card(ui, |ui| {
             egui::Grid::new("portform").num_columns(2).show(ui, |ui| {
                 ui.label(theme::muted("Host"));
-                ui.add(egui::TextEdit::singleline(&mut self.port_host).desired_width(300.0));
+                crate::theme::named(ui.add(egui::TextEdit::singleline(&mut self.port_host).desired_width(300.0)), "Host to check");
                 ui.end_row();
                 ui.label(theme::muted("Ports"));
-                ui.add(egui::TextEdit::singleline(&mut self.port_spec).desired_width(300.0));
+                crate::theme::named(ui.add(egui::TextEdit::singleline(&mut self.port_spec).desired_width(300.0)), "Ports to check");
                 ui.end_row();
             });
             ui.checkbox(&mut self.show_closed, "Show closed ports");

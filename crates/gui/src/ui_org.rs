@@ -40,7 +40,7 @@ impl App {
     }
 
     pub(crate) fn admin_button(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
-        if cfg!(windows) && !self.is_admin && ui.button(format!("{}  Restart as administrator", ic::SHIELD_STAR)).clicked() {
+        if cfg!(windows) && !self.is_admin && crate::theme::btn(ui, ic::SHIELD_STAR, "Restart as administrator").clicked() {
             self.restart_as_admin(ctx);
         }
     }
@@ -89,7 +89,7 @@ impl App {
             ui.add_space(4.0);
             ui.horizontal(|ui| {
                 ui.label(theme::muted("Baseline file (optional)"));
-                ui.add_enabled(!managed, egui::TextEdit::singleline(&mut self.baseline_path).desired_width(360.0).hint_text("built-in \"Kitbag standard\""));
+                crate::theme::named(ui.add_enabled(!managed, egui::TextEdit::singleline(&mut self.baseline_path).desired_width(360.0).hint_text("built-in \"Kitbag standard\"")), "Baseline file path");
                 if managed {
                     ui.label(theme::muted("Set by your organisation"));
                 }
@@ -154,7 +154,7 @@ impl App {
                     self.table(ui, "compliance_facts", &[col_w("What", 52), col_w("Value", 70), col("State")], &fact_rows, false);
                 });
                 ui.horizontal(|ui| {
-                    if ui.button(format!("{}  Save JSON copy", ic::FLOPPY_DISK)).clicked() {
+                    if crate::theme::btn(ui, ic::FLOPPY_DISK, "Save JSON copy").clicked() {
                         let dir = kitbag_core::export::reports_dir();
                         let file = dir.join(r.file_name());
                         self.status = match std::fs::write(&file, serde_json::to_string_pretty(&r).unwrap_or_default()) {

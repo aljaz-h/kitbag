@@ -7,7 +7,7 @@ impl App {
         theme::card(ui, |ui| {
             ui.label(theme::muted("Type or paste a path, or drag and drop a file onto this window."));
             ui.horizontal(|ui| {
-                ui.add(egui::TextEdit::singleline(&mut self.hash_path).desired_width(ui.available_width() - 90.0));
+                crate::theme::named(ui.add(egui::TextEdit::singleline(&mut self.hash_path).desired_width(ui.available_width() - 90.0)), "File to hash");
                 if self.run_button(ui, "Hash") {
                     self.start_hash(ctx);
                 }
@@ -22,7 +22,7 @@ impl App {
                     ui.label(theme::muted("MD5"));
                     ui.label(RichText::new(&h.md5).monospace());
                     ui.label(theme::muted(format!("{} bytes", h.size)));
-                    if ui.button(format!("{}  Copy SHA-256", egui_phosphor::regular::COPY_SIMPLE)).clicked() {
+                    if crate::theme::btn(ui, egui_phosphor::regular::COPY_SIMPLE, "Copy SHA-256").clicked() {
                         copy = Some(h.sha256.clone());
                     }
                 });
@@ -41,7 +41,7 @@ impl App {
 
     pub(crate) fn ui_util_subnet(&mut self, ui: &mut egui::Ui) {
         theme::card(ui, |ui| {
-            ui.add(egui::TextEdit::singleline(&mut self.cidr).desired_width(260.0).hint_text("192.168.1.10/24"));
+            crate::theme::named(ui.add(egui::TextEdit::singleline(&mut self.cidr).desired_width(260.0).hint_text("192.168.1.10/24")), "Network address and prefix");
         });
         theme::card(ui, |ui| match subnet::calculate(&self.cidr) {
             Ok(s) => {
@@ -59,7 +59,7 @@ impl App {
             ui.add(egui::Slider::new(&mut self.pw_len, 8..=64).text("Length"));
             ui.checkbox(&mut self.pw_symbols, "Include symbols");
             ui.horizontal(|ui| {
-                if ui.button(format!("{}  Generate", egui_phosphor::regular::KEY)).clicked() {
+                if crate::theme::btn(ui, egui_phosphor::regular::KEY, "Generate").clicked() {
                     self.pw_out = password::generate(self.pw_len, self.pw_symbols).unwrap_or_default();
                 }
                 if ui.button("Copy").clicked() {
@@ -87,7 +87,7 @@ impl App {
             });
             if !self.report_text.is_empty() {
                 ui.horizontal(|ui| {
-                    ui.add(egui::TextEdit::singleline(&mut self.report_path).desired_width(ui.available_width() - 90.0));
+                    crate::theme::named(ui.add(egui::TextEdit::singleline(&mut self.report_path).desired_width(ui.available_width() - 90.0)), "Report file path");
                     if ui.button("Save").clicked() {
                         self.status = match std::fs::write(&self.report_path, &self.report_text) {
                             Ok(()) => format!("Saved to {}", self.report_path),

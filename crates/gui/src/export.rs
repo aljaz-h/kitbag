@@ -387,13 +387,13 @@ impl App {
             ui.horizontal_wrapped(|ui| {
                 ui.label(theme::muted("Share these results:"));
                 let title = self.page.title();
-                if ui.button(format!("{}  Save as text", egui_phosphor::regular::FLOPPY_DISK)).clicked() {
+                if crate::theme::btn(ui, egui_phosphor::regular::FLOPPY_DISK, "Save as text").clicked() {
                     self.export_msg = Some(export::save(title, &text, false));
                 }
-                if ui.button(format!("{}  Save as web page", egui_phosphor::regular::FLOPPY_DISK)).clicked() {
+                if crate::theme::btn(ui, egui_phosphor::regular::FLOPPY_DISK, "Save as web page").clicked() {
                     self.export_msg = Some(export::save(title, &text, true));
                 }
-                if ui.button(format!("{}  Copy", egui_phosphor::regular::COPY_SIMPLE)).clicked() {
+                if crate::theme::btn(ui, egui_phosphor::regular::COPY_SIMPLE, "Copy").clicked() {
                     ctx.copy_text(format!("Kitbag - {title}\n\n{text}"));
                     self.export_msg = None;
                 }
@@ -404,7 +404,7 @@ impl App {
                     ui.horizontal_wrapped(|ui| {
                         ui.label(theme::ok_text("Saved:"));
                         ui.monospace(p.display().to_string());
-                        if ui.small_button(format!("{}  Show in folder", egui_phosphor::regular::FOLDER_OPEN)).clicked() {
+                        if crate::theme::small_btn(ui, egui_phosphor::regular::FOLDER_OPEN, "Show in folder").clicked() {
                             platform::open_in_explorer(&p);
                         }
                     });

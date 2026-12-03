@@ -11,7 +11,7 @@ fn mono(t: impl Into<String>) -> RichText {
 }
 
 fn open_button(ui: &mut egui::Ui, path: &str) {
-    if ui.small_button(format!("{}  Open", egui_phosphor::regular::FOLDER_OPEN)).clicked() {
+    if crate::theme::small_btn(ui, egui_phosphor::regular::FOLDER_OPEN, "Open").clicked() {
         platform::open_in_explorer(Path::new(path));
     }
 }
@@ -25,7 +25,7 @@ fn empty_note(ui: &mut egui::Ui, text: &str) {
 impl App {
     // ------------------------------------------------------------ volumes & health
     pub(crate) fn ui_disk_volumes(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
-        if ui.button(format!("{}  Refresh", egui_phosphor::regular::ARROWS_CLOCKWISE)).clicked() {
+        if crate::theme::btn(ui, egui_phosphor::regular::ARROWS_CLOCKWISE, "Refresh").clicked() {
             self.volumes = disk::volumes();
         }
         for v in self.volumes.clone() {
@@ -127,7 +127,7 @@ if self.tree.is_none() && !self.busy {
                 ui.label(theme::muted("Not modified for"));
                 ui.add(egui::DragValue::new(&mut self.large_days).range(0..=10_000).suffix(" days"));
                 ui.label(theme::muted("Extension"));
-                ui.add(egui::TextEdit::singleline(&mut self.large_ext).desired_width(60.0).hint_text("iso"));
+                crate::theme::named(ui.add(egui::TextEdit::singleline(&mut self.large_ext).desired_width(60.0).hint_text("iso")), "File extension");
                 ui.label(theme::muted("Show"));
                 ui.add(egui::DragValue::new(&mut self.large_top).range(5..=500));
             });
@@ -559,7 +559,7 @@ fn tree_ui(ui: &mut egui::Ui, node: &DirNode, total: u64, is_root: bool) {
         size_bar(ui, frac);
         ui.label(mono(format!("{:>9} {:>5.1}%", human_bytes(node.size), frac * 100.0)));
         ui.label(&node.name);
-        if ui.small_button(format!("{}  Open", egui_phosphor::regular::FOLDER_OPEN)).clicked() {
+        if crate::theme::small_btn(ui, egui_phosphor::regular::FOLDER_OPEN, "Open").clicked() {
             platform::open_in_explorer(&node.path);
         }
     };

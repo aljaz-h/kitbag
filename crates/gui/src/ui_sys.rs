@@ -72,7 +72,7 @@ impl App {
             (egui_phosphor::regular::CPU, "CPU", format!("{} ({} cores)", s.cpu_brand, s.cpu_cores)),
             (egui_phosphor::regular::MEMORY, "Memory", format!("{} used of {}", human_bytes(s.ram_used_bytes), human_bytes(s.ram_total_bytes))),
         ]);
-        if ui.button(format!("{}  Refresh", egui_phosphor::regular::ARROWS_CLOCKWISE)).clicked() {
+        if crate::theme::btn(ui, egui_phosphor::regular::ARROWS_CLOCKWISE, "Refresh").clicked() {
             self.summary = system::summary();
         }
     }

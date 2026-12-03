@@ -267,7 +267,7 @@ impl App {
                 ui.selectable_value(&mut self.services_mode, 0, "Problems");
                 ui.selectable_value(&mut self.services_mode, 1, "Running");
                 ui.selectable_value(&mut self.services_mode, 2, "All");
-                ui.add(egui::TextEdit::singleline(&mut self.services_filter).hint_text("Filter by name...").desired_width(200.0));
+                crate::theme::named(ui.add(egui::TextEdit::singleline(&mut self.services_filter).hint_text("Filter by name...").desired_width(200.0)), "Filter services by name");
             });
             ui.label(theme::muted("\"Problems\" = set to start automatically but not running. Some are meant to stop after their job is done. Kitbag only shows services; use services.msc to change them."));
         });
@@ -320,7 +320,7 @@ impl App {
             Some(Err(e)) => error_card(ui, e),
             Some(Ok(h)) => {
                 let text = h.to_text();
-                if ui.button(format!("{}  Copy as text", egui_phosphor::regular::COPY_SIMPLE)).clicked() {
+                if crate::theme::btn(ui, egui_phosphor::regular::COPY_SIMPLE, "Copy as text").clicked() {
                     ctx.copy_text(text.clone());
                 }
                 crate::charts::device_card(ui, egui_phosphor::regular::DESKTOP_TOWER, theme::ACCENT, &format!("{} {}", h.manufacturer, h.model).trim().to_string(), &format!("Serial number: {}", h.serial), &[]);
@@ -377,7 +377,7 @@ impl App {
                 theme::card(ui, |ui| {
                     ui.horizontal(|ui| {
                         ui.label(RichText::new(&r.ip).size(22.0).strong());
-                        if ui.small_button(format!("{}  Copy", egui_phosphor::regular::COPY_SIMPLE)).clicked() {
+                        if crate::theme::small_btn(ui, egui_phosphor::regular::COPY_SIMPLE, "Copy").clicked() {
                             ctx.copy_text(r.ip.clone());
                         }
                     });
@@ -426,7 +426,7 @@ impl App {
                     if ui.button(RichText::new("Run fix").strong()).clicked() {
                         run = true;
                     }
-                    if ui.button(format!("{}  Cancel", egui_phosphor::regular::X)).clicked() {
+                    if crate::theme::btn(ui, egui_phosphor::regular::X, "Cancel").clicked() {
                         close = true;
                     }
                 });

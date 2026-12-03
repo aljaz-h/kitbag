@@ -91,6 +91,29 @@ pub fn icon_button(ui: &mut egui::Ui, glyph: &str, name: &str) -> egui::Response
     r
 }
 
+/// A button with an icon: the icon is decoration, so screen readers get only the words.
+pub fn btn(ui: &mut egui::Ui, icon: &str, label: &str) -> egui::Response {
+    let r = ui.button(format!("{icon}  {label}"));
+    r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), label));
+    r
+}
+
+pub fn small_btn(ui: &mut egui::Ui, icon: &str, label: &str) -> egui::Response {
+    let r = ui.small_button(format!("{icon}  {label}"));
+    r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), label));
+    r
+}
+
+/// Give an input box a name for screen readers (hint text is not announced).
+pub fn named(r: egui::Response, name: &str) -> egui::Response {
+    r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::TextEdit, true, name));
+    r
+}
+
+pub fn named_add(ui: &mut egui::Ui, name: &str, w: impl egui::Widget) -> egui::Response {
+    named(ui.add(w), name)
+}
+
 pub fn muted(text: impl Into<String>) -> RichText {
     RichText::new(text.into()).color(MUTED)
 }

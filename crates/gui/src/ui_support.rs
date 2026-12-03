@@ -91,14 +91,14 @@ impl App {
                 }
                 ui.add_space(10.0);
                 ui.horizontal_wrapped(|ui| {
-                    if ui.button(format!("{}  Show folder", ic::FOLDER_OPEN)).clicked() {
+                    if crate::theme::btn(ui, ic::FOLDER_OPEN, "Show folder").clicked() {
                         folder = true;
                     }
                     if have_report {
-                        if ui.button(format!("{}  Copy report", ic::COPY)).clicked() {
+                        if crate::theme::btn(ui, ic::COPY, "Copy report").clicked() {
                             copy = true;
                         }
-                        if ui.button(format!("{}  Report on GitHub", ic::GITHUB_LOGO)).clicked() {
+                        if crate::theme::btn(ui, ic::GITHUB_LOGO, "Report on GitHub").clicked() {
                             issue = true;
                         }
                     }
@@ -141,10 +141,10 @@ impl App {
             ui.label("The rest of Kitbag still works. A crash report was saved.");
             ui.add_space(8.0);
             ui.horizontal(|ui| {
-                if ui.button(format!("{}  Try again", ic::ARROW_CLOCKWISE)).clicked() {
+                if crate::theme::btn(ui, ic::ARROW_CLOCKWISE, "Try again").clicked() {
                     retry = true;
                 }
-                if ui.button(format!("{}  Show reports", ic::FOLDER_OPEN)).clicked() {
+                if crate::theme::btn(ui, ic::FOLDER_OPEN, "Show reports").clicked() {
                     folder = true;
                 }
             });
@@ -276,13 +276,13 @@ impl App {
             ui.label(theme::muted(format!("Reports and the log are kept in {}", dir.display())).monospace());
             ui.add_space(6.0);
             ui.horizontal_wrapped(|ui| {
-                if ui.button(format!("{}  Open crash folder", ic::FOLDER_OPEN)).clicked() {
+                if crate::theme::btn(ui, ic::FOLDER_OPEN, "Open crash folder").clicked() {
                     open_dir = true;
                 }
-                if ui.button(format!("{}  Copy diagnostics", ic::COPY)).clicked() {
+                if crate::theme::btn(ui, ic::COPY, "Copy diagnostics").clicked() {
                     copy = true;
                 }
-                if ui.button(format!("{}  Report an issue", ic::GITHUB_LOGO)).clicked() {
+                if crate::theme::btn(ui, ic::GITHUB_LOGO, "Report an issue").clicked() {
                     issue = true;
                 }
             });
@@ -396,7 +396,7 @@ impl App {
             ui.add_space(4.0);
             ui.horizontal(|ui| {
                 ui.label(theme::muted("Proxy address"));
-                ui.add_enabled(!proxy_managed, egui::TextEdit::singleline(&mut self.proxy_input).desired_width(320.0).hint_text("http://proxy.example.com:8080"));
+                crate::theme::named(ui.add_enabled(!proxy_managed, egui::TextEdit::singleline(&mut self.proxy_input).desired_width(320.0).hint_text("http://proxy.example.com:8080")), "Proxy address");
                 if ui.add_enabled(!proxy_managed, egui::Button::new("Save")).clicked() {
                     save_proxy = true;
                 }
@@ -437,10 +437,10 @@ impl App {
             ui.label(theme::muted("Everything Kitbag changes (fixes, cleanup, blocked attempts) is written here with the user name. Each entry is chained to the one before it."));
             ui.label(theme::muted(audit_path.display().to_string()).monospace());
             ui.horizontal(|ui| {
-                if ui.button(format!("{}  Verify the log", ic::SEAL_CHECK)).clicked() {
+                if crate::theme::btn(ui, ic::SEAL_CHECK, "Verify the log").clicked() {
                     verify = true;
                 }
-                if ui.button(format!("{}  Open folder", ic::FOLDER_OPEN)).clicked() {
+                if crate::theme::btn(ui, ic::FOLDER_OPEN, "Open folder").clicked() {
                     platform::open_in_explorer(&kitbag_core::audit::audit_dir());
                 }
             });

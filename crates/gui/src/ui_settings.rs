@@ -127,7 +127,9 @@ impl App {
                             self.save_settings();
                         }
                     }
-                });
+                })
+                .response
+                .widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::ComboBox, true, "Open this page when Kitbag starts"));
             });
         });
 
@@ -139,7 +141,7 @@ impl App {
                 ui.label(theme::warn_text(format!("{}  Your organisation limits internet lookups or update checks.", ic::BUILDINGS)));
             }
             ui.label(theme::muted("Kitbag never contacts the internet on its own, except the once-a-day update check if you turn it on. The proxy and that switch are on the Diagnostics page."));
-            if ui.button(format!("{}  Open diagnostics and updates", ic::ARROW_SQUARE_OUT)).clicked() {
+            if crate::theme::btn(ui, ic::ARROW_SQUARE_OUT, "Open diagnostics and updates").clicked() {
                 self.go(Page::Support);
             }
         });
@@ -150,17 +152,17 @@ impl App {
             ui.label(theme::muted(format!("Settings file: {}", loc.as_ref().map(|p| p.display().to_string()).unwrap_or_else(|| "(none)".into()))).monospace());
             ui.label(theme::muted(format!("Reports, notes and snapshots: {}", kitbag_core::export::reports_dir().display())).monospace());
             ui.horizontal_wrapped(|ui| {
-                if ui.button(format!("{}  Open reports folder", ic::FOLDER_OPEN)).clicked() {
+                if crate::theme::btn(ui, ic::FOLDER_OPEN, "Open reports folder").clicked() {
                     let d = kitbag_core::export::reports_dir();
                     let _ = std::fs::create_dir_all(&d);
                     platform::open_in_explorer(&d);
                 }
-                if ui.button(format!("{}  Clear pinned and recent tools", ic::BROOM)).clicked() {
+                if crate::theme::btn(ui, ic::BROOM, "Clear pinned and recent tools").clicked() {
                     self.settings.favourites.clear();
                     self.settings.recents.clear();
                     self.save_settings();
                 }
-                if ui.button(format!("{}  Reset all settings", ic::ARROW_COUNTER_CLOCKWISE)).clicked() {
+                if crate::theme::btn(ui, ic::ARROW_COUNTER_CLOCKWISE, "Reset all settings").clicked() {
                     let keep_proxy = self.settings.proxy.clone();
                     self.settings = settings::Settings::default();
                     self.settings.proxy = keep_proxy;
@@ -200,16 +202,16 @@ impl App {
             });
             ui.add_space(6.0);
             ui.horizontal_wrapped(|ui| {
-                if ui.button(format!("{}  Copy version info", ic::COPY)).clicked() {
+                if crate::theme::btn(ui, ic::COPY, "Copy version info").clicked() {
                     ui.ctx().copy_text(about_text());
                 }
-                if ui.button(format!("{}  Source code", ic::GITHUB_LOGO)).clicked() {
+                if crate::theme::btn(ui, ic::GITHUB_LOGO, "Source code").clicked() {
                     platform::open_url(REPO);
                 }
-                if ui.button(format!("{}  Report an issue", ic::BUG)).clicked() {
+                if crate::theme::btn(ui, ic::BUG, "Report an issue").clicked() {
                     platform::open_url(&format!("{REPO}/issues/new"));
                 }
-                if ui.button(format!("{}  Check for updates", ic::ARROW_CIRCLE_UP)).clicked() {
+                if crate::theme::btn(ui, ic::ARROW_CIRCLE_UP, "Check for updates").clicked() {
                     self.go(Page::Support);
                 }
             });
@@ -220,10 +222,10 @@ impl App {
             ui.label("Kitbag is free software: you can redistribute it and change it under the terms of the GNU General Public License, version 3 or (at your option) any later version.");
             ui.label("It is distributed in the hope that it will be useful, but without any warranty; without even the implied warranty of merchantability or fitness for a particular purpose. You use it, and the repairs it can run, at your own risk.");
             ui.horizontal_wrapped(|ui| {
-                if ui.button(format!("{}  Read the full licence", ic::SCALES)).clicked() {
+                if crate::theme::btn(ui, ic::SCALES, "Read the full licence").clicked() {
                     self.license_open = true;
                 }
-                if ui.button(format!("{}  Licences of the parts Kitbag is built from", ic::PACKAGE)).clicked() {
+                if crate::theme::btn(ui, ic::PACKAGE, "Licences of the parts Kitbag is built from").clicked() {
                     match third_party_file() {
                         Some(p) => platform::open_url(&p.display().to_string()),
                         None => platform::open_url(&format!("{REPO}/releases/latest")),

@@ -73,7 +73,7 @@ fn section_card(ui: &mut egui::Ui, sec: &HealthSection, goto: &mut Option<Page>,
         if let Some(p) = section_page(&sec.id) {
             if sec.status != Health::Good || details {
                 ui.add_space(4.0);
-                if ui.small_button(format!("{}  Open {}", ic::ARROW_SQUARE_OUT, p.title())).clicked() {
+                if crate::theme::small_btn(ui, ic::ARROW_SQUARE_OUT, &format!("Open {}", p.title())).clicked() {
                     *goto = Some(p);
                 }
             }
@@ -138,10 +138,10 @@ impl App {
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             if running {
                                 ui.spinner();
-                            } else if ui.button(format!("{}  Check again", ic::ARROWS_CLOCKWISE)).clicked() {
+                            } else if crate::theme::btn(ui, ic::ARROWS_CLOCKWISE, "Check again").clicked() {
                                 recheck = true;
                             }
-                            if ui.button(format!("{}  Full details", ic::LIST_CHECKS)).clicked() {
+                            if crate::theme::btn(ui, ic::LIST_CHECKS, "Full details").clicked() {
                                 goto = Some(Page::HealthCheck);
                             }
                         });
@@ -196,7 +196,7 @@ impl App {
                             });
                             if let Some(p) = section_page(&sec.id) {
                                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                    if ui.button(format!("{}  Open", ic::ARROW_SQUARE_OUT)).clicked() {
+                                    if crate::theme::btn(ui, ic::ARROW_SQUARE_OUT, "Open").clicked() {
                                         goto = Some(p);
                                     }
                                 });
@@ -373,7 +373,7 @@ impl App {
         let _ = ctx;
         theme::card(ui, |ui| {
             ui.horizontal(|ui| {
-                if ui.button(format!("{}  Read hosts file", ic::PLAY)).clicked() {
+                if crate::theme::btn(ui, ic::PLAY, "Read hosts file").clicked() {
                     self.hosts = Some(kitbag_core::hosts::read());
                 }
                 ui.label(theme::muted(kitbag_core::hosts::hosts_path().display().to_string()));
@@ -507,6 +507,7 @@ impl App {
             .frame(egui::Frame::window(&ctx.style()).fill(theme::PANEL).stroke(egui::Stroke::new(1.0_f32, theme::BORDER)).rounding(egui::Rounding::same(10.0)).inner_margin(egui::Margin::same(12.0)))
             .show(ctx, |ui| {
                 let r = ui.add(egui::TextEdit::singleline(&mut self.palette_query).hint_text(format!("{}  Jump to a tool...", ic::MAGNIFYING_GLASS)).desired_width(f32::INFINITY).font(egui::TextStyle::Heading));
+                r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::TextEdit, true, "Jump to a tool"));
                 r.request_focus();
                 if r.changed() {
                     self.palette_sel = 0;
