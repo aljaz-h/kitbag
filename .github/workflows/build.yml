@@ -272,7 +272,11 @@ jobs:
           if (Test-Path $msi) { $sums += "$((Get-FileHash $msi -Algorithm SHA256).Hash.ToLower())  $msi" }
           if ($signed) { foreach ($f in @($zip, $msi) | Where-Object { Test-Path $_ }) { $sums += "$((Get-FileHash "$f.minisig" -Algorithm SHA256).Hash.ToLower())  $f.minisig" } }
           $sums | Out-File -FilePath SHA256SUMS.txt -Encoding ascii
-          $notes = (Get-Content RELEASE_NOTES.md -Raw)
+          # Only this release's section (up to the next "## " heading) goes on the release page and into latest.json.
+          $all = Get-Content RELEASE_NOTES.md
+          $next = 1; while ($next -lt $all.Count -and -not $all[$next].StartsWith('## ')) { $next++ }
+          ($all[0..($next - 1)] -join "`n").Trim() | Set-Content release-notes-current.md -Encoding utf8
+          $notes = (Get-Content release-notes-current.md -Raw)
           if ($notes.Length -gt 1500) { $notes = $notes.Substring(0, 1500) }
           [ordered]@{
             version   = $ver
@@ -321,7 +325,7 @@ jobs:
             kitbag-*-sbom.cdx.json
             SHA256SUMS.txt
             latest.json
-          body_path: RELEASE_NOTES.md
+          body_path: release-notes-current.md
           generate_release_notes: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
