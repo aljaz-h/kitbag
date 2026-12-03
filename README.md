@@ -29,7 +29,7 @@ One small file, nothing to install: diagnose slow PCs, flaky networks, failing d
 - **Free and open source** under the GPL-3.0.
 
 <div align="center">
-<img src="docs/screenshots/ping.png" alt="Live ping graph" width="440">
+<img src="docs/screenshots/health-check.png" alt="Full health check" width="440">
 <img src="docs/screenshots/fixit.png" alt="One-click fixes" width="440">
 </div>
 

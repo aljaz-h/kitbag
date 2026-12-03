@@ -665,7 +665,7 @@ impl App {
                 let opts: Vec<&str> = drives.iter().map(|d| d.as_str()).collect();
                 egui::ComboBox::from_id_salt("drivepick")
                     .selected_text("Drives")
-                    .width(pick_w - 2.0 * theme::BUTTON_PAD_X - 30.0)
+                    .width(pick_w - 2.0 * ui.spacing().button_padding.x - ui.spacing().icon_width - ui.spacing().icon_spacing)
                     .show_ui(ui, |ui| {
                         for (i, o) in opts.iter().enumerate() {
                             ui.selectable_value(&mut sel, i, *o);
@@ -853,6 +853,11 @@ impl eframe::App for App {
                     c.request_repaint();
                 });
             }
+        }
+        // KITBAG_CTRLK=1 opens the quick launcher once after 3 s.
+        if std::env::var("KITBAG_CTRLK").is_ok() && ctx.input(|i| i.time) > 3.0 && !ctx.data_mut(|d| std::mem::replace(d.get_temp_mut_or(egui::Id::new("dbg-ctrlk"), false), true)) {
+            raw_input.modifiers = egui::Modifiers::COMMAND;
+            raw_input.events.push(egui::Event::Key { key: egui::Key::K, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::COMMAND });
         }
         let Ok(spec) = std::env::var("KITBAG_CLICKS") else { return };
         let t = ctx.input(|i| i.time);
