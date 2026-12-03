@@ -41,6 +41,20 @@
         <Component Id="DocThirdParty" Guid="*">
           <File Id="ThirdPartyFile" Source="$(var.Root)\THIRD-PARTY-LICENSES.html" KeyPath="yes" />
         </Component>
+        <?ifdef Tools?>
+        <Directory Id="ToolsFolder" Name="tools">
+          <Component Id="SmartctlExe" Guid="*">
+            <File Id="SmartctlFile" Source="$(var.Tools)\smartctl.exe" KeyPath="yes" />
+          </Component>
+          <Component Id="SmartctlDb" Guid="*">
+            <File Id="SmartctlDbFile" Source="$(var.Tools)\drivedb.h" KeyPath="yes" />
+          </Component>
+          <Component Id="SmartctlDocs" Guid="*">
+            <File Id="SmartctlCopying" Source="$(var.Tools)\smartmontools-COPYING.txt" KeyPath="yes" />
+            <File Id="SmartctlReadme" Source="$(var.Tools)\SMARTMONTOOLS-README.txt" />
+          </Component>
+        </Directory>
+        <?endif?>
         <Directory Id="PolicyFolder" Name="policy">
           <Component Id="PolicyTemplates" Guid="*">
             <File Id="AdmxFile" Source="$(var.Root)\policy\kitbag.admx" KeyPath="yes" />
@@ -71,6 +85,11 @@
       <ComponentRef Id="DocThirdParty" />
       <ComponentRef Id="PolicyTemplates" />
       <ComponentRef Id="PolicyLanguage" />
+      <?ifdef Tools?>
+      <ComponentRef Id="SmartctlExe" />
+      <ComponentRef Id="SmartctlDb" />
+      <ComponentRef Id="SmartctlDocs" />
+      <?endif?>
       <ComponentRef Id="StartMenuShortcut" />
     </Feature>
   </Package>

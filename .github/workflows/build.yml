@@ -159,6 +159,14 @@ jobs:
           Write-Host $out
           Need (($out -notmatch 'kitbag-script-ran') -and ($out -notmatch 'tampered')) "an edited script is refused and does not run"
           Need ((& $kt audit show) -match 'script') "script runs are in the audit log"
+      - name: Fetch smartctl (smartmontools, GPL-2.0-or-later; only bundled when its hash matches the pin)
+        shell: pwsh
+        run: |
+          $global:LASTEXITCODE = 0
+          ./scripts/fetch-smartctl.ps1 -Out tools-bundle
+          $ok = ($LASTEXITCODE -eq 0) -and (Test-Path tools-bundle/smartctl.exe)
+          if ($ok) { "SMARTCTL=1" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append; $env:KITBAG_SMARTCTL = (Resolve-Path tools-bundle/smartctl.exe).Path; target/release/kb.exe disk smart }
+          $global:LASTEXITCODE = 0
       - name: Build and test the installer (MSI)
         shell: pwsh
         env:
@@ -173,7 +181,8 @@ jobs:
           $env:PATH += ";$env:USERPROFILE\.dotnet\tools"
           New-Item -ItemType Directory -Force dist | Out-Null
           $msi = "dist/kitbag-$ver-x64.msi"
-          wix build installer/kitbag.wxs -arch x64 -d Version=$ver -d Bin=target/release -d Root=. -o $msi
+          $tools = if ($env:SMARTCTL -eq '1') { @('-d', 'Tools=tools-bundle') } else { @() }
+          wix build installer/kitbag.wxs -arch x64 -d Version=$ver -d Bin=target/release -d Root=. @tools -o $msi
           if ($LASTEXITCODE -ne 0) { throw "wix build failed" }
           ./scripts/sign.ps1 $msi
           $msiPath = (Resolve-Path $msi).Path
@@ -212,6 +221,7 @@ jobs:
           Copy-Item README.md, LICENSE, THIRD-PARTY-LICENSES.html dist/
           Copy-Item docs/IT-ADMIN.md dist/
           Copy-Item policy dist/policy -Recurse
+          if ($env:SMARTCTL -eq '1') { Copy-Item tools-bundle dist/tools -Recurse }
           $msi = "kitbag-$ver-x64.msi"
           $sbom = "kitbag-$ver-sbom.cdx.json"
           Copy-Item crates/gui/kitbag-sbom.json $sbom
