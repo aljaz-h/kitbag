@@ -111,6 +111,16 @@ pub fn centered(ui: &mut Ui, avail: f32, add: impl FnOnce(&mut Ui)) {
     });
 }
 
+/// A row of text that is only as tall as its text (not a 44 pt control row).
+pub fn text_row<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
+    ui.scope(|ui| {
+        ui.spacing_mut().interact_size.y = 18.0;
+        let r = ui.horizontal(add).inner;
+        r
+    })
+    .inner
+}
+
 /// A thin divider line.
 pub fn divider(ui: &mut Ui) {
     let (r, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 1.0), Sense::hover());
@@ -298,10 +308,10 @@ pub fn badge(ui: &mut Ui, s: Status) -> Response {
 
 /// A wrapping row of pills (rows are pill height, not control height).
 pub fn pill_row(ui: &mut Ui, add: impl FnOnce(&mut Ui)) {
-    ui.horizontal_wrapped(|ui| {
+    ui.scope(|ui| {
         ui.spacing_mut().interact_size.y = 22.0;
         ui.spacing_mut().item_spacing = egui::vec2(S2, S2);
-        add(ui);
+        ui.horizontal_wrapped(add);
     });
 }
 
@@ -807,7 +817,7 @@ pub fn bar(ui: &mut Ui, frac: f32, color: Color32) -> Response {
 
 /// A usage bar: label left, value right, then the bar. Accent below 80 %, amber from 80 %, red from 95 %.
 pub fn usage(ui: &mut Ui, label: &str, frac: f32, value: &str) {
-    ui.horizontal(|ui| {
+    text_row(ui, |ui| {
         ui.label(RichText::new(label).color(TEXT));
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             ui.label(dim(value));
@@ -847,7 +857,7 @@ impl<'a> LineGraph<'a> {
 
     pub fn show(self, ui: &mut Ui) -> Response {
         let fmt = |v: f32| if self.max <= 1.0 { format!("{v:.2}{}", self.unit) } else { format!("{v:.0}{}", self.unit) };
-        ui.horizontal(|ui| {
+        text_row(ui, |ui| {
             if !self.title.is_empty() {
                 ui.label(muted(self.title));
             }
@@ -899,7 +909,7 @@ impl<'a> LineGraph<'a> {
                 }
             }
         }
-        ui.horizontal(|ui| {
+        text_row(ui, |ui| {
             ui.label(muted(self.start_label));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| ui.label(muted("now")));
         });
@@ -1112,19 +1122,31 @@ pub enum Severity {
 
 /// A tinted issue row: title, one-line explanation, action on the right. Returns true when the action was clicked.
 pub fn issue_row(ui: &mut Ui, sev: Severity, title: &str, explanation: &str, action: Option<&str>) -> bool {
+    issue_inner(ui, sev, title, explanation, action, false)
+}
+
+/// The large version of an issue row, for the single most important problem on a page.
+pub fn issue_banner(ui: &mut Ui, sev: Severity, title: &str, explanation: &str, action: Option<&str>) -> bool {
+    issue_inner(ui, sev, title, explanation, action, true)
+}
+
+fn issue_inner(ui: &mut Ui, sev: Severity, title: &str, explanation: &str, action: Option<&str>, large: bool) -> bool {
     let (fill, border, kind, icon, ic_color) = match sev {
         Severity::Fix => (FIX_BANNER, FIX_BANNER_BORDER, Kind::Danger, ic::X_CIRCLE, FIX),
         Severity::Check => (WARN_BANNER, WARN_BANNER_BORDER, Kind::Secondary, ic::WARNING, WARN),
     };
+    let kind = if large && sev == Severity::Check { Kind::Warn } else { kind };
     let mut clicked = false;
-    egui::Frame::none().fill(fill).stroke(Stroke::new(1.0_f32, border)).rounding(R_ROW).inner_margin(egui::Margin::symmetric(S4, S3)).show(ui, |ui| {
+    let margin = if large { egui::Margin::same(CARD_PAD) } else { egui::Margin::symmetric(S4, S3) };
+    egui::Frame::none().fill(fill).stroke(Stroke::new(1.0_f32, border)).rounding(if large { R_CARD } else { R_ROW }).inner_margin(margin).show(ui, |ui| {
         ui.set_width(ui.available_width());
         ui.horizontal(|ui| {
             let action_w = action.map(|a| ui.painter().layout_no_wrap(a.to_string(), font_semibold(T_BODY), TEXT).size().x + 2.0 * BUTTON_PAD_X + S3).unwrap_or(0.0);
-            ui.label(RichText::new(icon).size(T_ICON).color(ic_color));
+            ui.label(RichText::new(icon).size(if large { 28.0 } else { T_ICON }).color(ic_color));
+            ui.add_space(if large { S1 } else { 0.0 });
             ui.allocate_ui_with_layout(egui::vec2((ui.available_width() - action_w).max(120.0), 0.0), egui::Layout::top_down(egui::Align::Min), |ui| {
                 ui.spacing_mut().item_spacing.y = 2.0;
-                ui.add(egui::Label::new(semibold(title, T_BODY).color(TEXT)).wrap());
+                ui.add(egui::Label::new(semibold(title, if large { T_CARD + 2.0 } else { T_BODY }).color(TEXT)).wrap());
                 if !explanation.is_empty() {
                     ui.add(egui::Label::new(dim(explanation)).wrap());
                 }
@@ -1136,6 +1158,7 @@ pub fn issue_row(ui: &mut Ui, sev: Severity, title: &str, explanation: &str, act
             }
         });
     });
+    ui.add_space(if large { GAP - ui.spacing().item_spacing.y } else { 0.0 });
     clicked
 }
 

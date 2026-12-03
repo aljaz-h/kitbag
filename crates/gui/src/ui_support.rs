@@ -222,25 +222,21 @@ impl App {
         let mut goto_support = false;
         if let Some(sh) = self.env_shell.lock().ok().and_then(|g| g.clone()) {
             let check = kitbag_core::selfcheck::shell_check(&sh);
-            if check.status == kitbag_core::security::Status::Bad {
-                crate::widgets::card(ui, |ui| {
-                    ui.label(theme::warn_text(format!("{}  {}", ic::WARNING, check.detail)));
-                    if ui.button("Open diagnostics").clicked() {
-                        goto_support = true;
-                    }
-                });
+            if check.status == kitbag_core::security::Status::Bad && crate::widgets::issue_row(ui, crate::widgets::Severity::Check, "PowerShell is blocked or locked down", &check.detail, Some("Open diagnostics")) {
+                goto_support = true;
             }
         }
         if let Some(Ok(kitbag_core::update::Status::Available(i))) = &self.update_status {
             let (v, page) = (i.version.clone(), i.page.clone());
             crate::widgets::card(ui, |ui| {
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new(format!("{}  Kitbag {v} is available", ic::ARROW_CIRCLE_UP)).strong());
-                    if !page.is_empty() && ui.button("Open release page").clicked() {
-                        platform::open_url(&page);
-                    }
-                    if ui.button("Details").clicked() {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(RichText::new(ic::ARROW_CIRCLE_UP).size(theme::T_ICON).color(theme::ACCENT));
+                    ui.label(theme::semibold(format!("Kitbag {v} is available"), theme::T_BODY).color(theme::TEXT));
+                    if crate::widgets::button_compact(ui, crate::widgets::Kind::Secondary, "", "Details").clicked() {
                         goto_support = true;
+                    }
+                    if !page.is_empty() && crate::widgets::button_compact(ui, crate::widgets::Kind::Ghost, "", "Open release page").clicked() {
+                        platform::open_url(&page);
                     }
                 });
             });

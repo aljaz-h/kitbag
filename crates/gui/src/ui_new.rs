@@ -111,109 +111,6 @@ impl App {
         self.tables.insert(id.to_string(), st);
     }
 
-    /// Traffic-light summary used on Home: headline, one tile per area, and what needs attention.
-    pub(crate) fn health_summary(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
-        let (running, report) = self.health_snapshot();
-        let mut goto = None;
-        let mut recheck = false;
-        match &report {
-            None => {
-                crate::widgets::card(ui, |ui| {
-                    ui.horizontal(|ui| {
-                        ui.spinner();
-                        ui.label(RichText::new("Checking this PC...").strong());
-                        ui.label(theme::muted("Storage, memory, security, updates, start-up, services and recent errors."));
-                    });
-                });
-            }
-            Some(r) => {
-                let color = health_color(r.overall);
-                crate::widgets::card(ui, |ui| {
-                    ui.horizontal(|ui| {
-                        crate::charts::icon_chip(ui, if r.overall == Health::Good { ic::HEART_STRAIGHT } else { ic::WARNING }, color, 44.0);
-                        ui.vertical(|ui| {
-                            ui.label(RichText::new(&r.headline).size(18.0).strong());
-                            ui.label(theme::muted(format!("Checked {}", kitbag_core::timefmt::display(r.generated_unix))));
-                        });
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            if running {
-                                ui.spinner();
-                            } else if crate::widgets::btn(ui, ic::ARROWS_CLOCKWISE, "Check again").clicked() {
-                                recheck = true;
-                            }
-                            if crate::widgets::btn(ui, ic::LIST_CHECKS, "Full details").clicked() {
-                                goto = Some(Page::HealthCheck);
-                            }
-                        });
-                    });
-                });
-                // one tile per area, 4 across
-                let per_row = 4;
-                for chunk in r.sections.chunks(per_row) {
-                    ui.columns(per_row, |cols| {
-                        for (i, sec) in chunk.iter().enumerate() {
-                            let c = health_color(sec.status);
-                            let ui = &mut cols[i];
-                            let top = ui.next_widget_position();
-                            crate::widgets::card(ui, |ui| {
-                                ui.set_min_height(66.0);
-                                ui.horizontal(|ui| {
-                                    status_dot(ui, c, 16.0);
-                                    ui.label(RichText::new(&sec.title).strong());
-                                });
-                                ui.label(theme::muted(truncate(&sec.summary, 62)));
-                            });
-                            if let Some(p) = section_page(&sec.id) {
-                                let m = ui.min_rect();
-                                let rect = egui::Rect::from_min_max(top, egui::pos2(m.right().max(top.x + 10.0), m.bottom()));
-                                let click = ui.interact(rect, ui.id().with(("tile", &sec.id)), egui::Sense::click());
-                                click.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, format!("{}: {}. Open details", sec.title, sec.summary)));
-                                if click.has_focus() {
-                                    ui.painter().rect_stroke(rect.shrink(1.0), 6.0, egui::Stroke::new(2.0_f32, theme::ACCENT));
-                                }
-                                if click.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
-                                    goto = Some(p);
-                                }
-                            }
-                        }
-                    });
-                }
-                let attention = r.attention();
-                crate::widgets::section(ui, "Needs attention");
-                if attention.is_empty() {
-                    crate::widgets::card(ui, |ui| {
-                        ui.label(theme::ok_text("Nothing needs attention right now."));
-                    });
-                }
-                for (sec, it) in attention.iter().take(6) {
-                    crate::widgets::card(ui, |ui| {
-                        ui.horizontal(|ui| {
-                            let c = health_color(it.status);
-                            crate::charts::chip(ui, health_label(it.status), c);
-                            ui.vertical(|ui| {
-                                ui.label(RichText::new(&it.name).strong());
-                                ui.label(theme::muted(truncate(&it.detail, 140)));
-                            });
-                            if let Some(p) = section_page(&sec.id) {
-                                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                    if crate::widgets::btn(ui, ic::ARROW_SQUARE_OUT, "Open").clicked() {
-                                        goto = Some(p);
-                                    }
-                                });
-                            }
-                        });
-                    });
-                }
-            }
-        }
-        if recheck {
-            self.start_health_check(ctx);
-        }
-        if let Some(p) = goto {
-            self.go(p);
-        }
-    }
-
     pub(crate) fn ui_health(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         let (running, report) = self.health_snapshot();
         crate::widgets::card(ui, |ui| {
@@ -430,13 +327,6 @@ impl App {
     }
 }
 
-fn truncate(s: &str, max: usize) -> String {
-    if s.chars().count() <= max {
-        s.to_string()
-    } else {
-        format!("{}...", s.chars().take(max.saturating_sub(3)).collect::<String>())
-    }
-}
 
 impl App {
     /// Ctrl+K (Cmd+K on a Mac) opens the quick launcher; Ctrl+K again or Esc closes it.

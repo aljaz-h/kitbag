@@ -726,7 +726,8 @@ impl eframe::App for App {
                         None => String::new(),
                     };
                     let pinned = (self.page != Page::Home).then(|| self.settings.is_favourite(&self.page.id()));
-                    if crate::widgets::page_header(ui, &crumb, self.page.title(), self.page.blurb(), pinned) {
+                    // Home draws its own header (this PC's name and details).
+                    if self.page != Page::Home && crate::widgets::page_header(ui, &crumb, self.page.title(), self.page.blurb(), pinned) {
                         self.settings.toggle_favourite(&self.page.id());
                         let _ = self.settings.save();
                     }
@@ -849,7 +850,7 @@ impl App {
                         }
                     });
                 });
-                ui.horizontal(|ui| {
+                crate::widgets::text_row(ui, |ui| {
                     ui.add_space(theme::S1);
                     ui.label(theme::muted("IT troubleshooting toolkit"));
                 });

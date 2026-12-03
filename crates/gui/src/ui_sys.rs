@@ -6,7 +6,7 @@ use std::time::Duration;
 
 /// Start the 1-per-second sampler if it is not running. It stops by itself a few
 /// seconds after this page stops being drawn.
-fn ensure_live_sampler(app: &App, ctx: &egui::Context) {
+pub(crate) fn ensure_live_sampler(app: &App, ctx: &egui::Context) {
     use std::sync::atomic::Ordering;
     let now = kitbag_core::timefmt::now_unix();
     app.live_seen.store(now, Ordering::Relaxed);

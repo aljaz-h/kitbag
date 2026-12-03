@@ -50,12 +50,9 @@ impl App {
         if !cfg!(windows) || self.is_admin || !kitbag_core::selfcheck::page_needs_admin(&self.page.id()) {
             return;
         }
-        crate::widgets::card(ui, |ui| {
-            ui.horizontal(|ui| {
-                ui.label(theme::muted(format!("{}  Some results on this page need administrator rights.", ic::INFO)));
-                self.admin_button(ui, ctx);
-            });
-        });
+        if crate::widgets::admin_banner(ui, "Some results on this page need administrator rights.") {
+            self.restart_as_admin(ctx);
+        }
     }
 
     /// True (and a notice is shown) when policy blocks everything that changes the computer.
