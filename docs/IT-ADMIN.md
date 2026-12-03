@@ -94,6 +94,10 @@ Tools that contact the internet run only when clicked or named on the command li
 
 Kitbag keeps, per PC, notes, drive and battery readings and before/after snapshots in `kitbag-reports\machines\<computer name>-<id>` beside the program (or in the user profile when installed). Nothing is sent anywhere. Snapshots and notes only write to that folder, not to the PC, so read-only mode does not block them; both are logged.
 
+## Settings file
+
+Per-user choices (text size, high contrast, reduce motion, start page, pinned and recent tools, proxy, update-check switch) live in `kitbag-settings.json` beside the program, or in `%APPDATA%\Kitbag` when installed or when the folder is read-only. Organisation policy always wins over it. Deleting the file restores defaults.
+
 ## Approved scripts
 
 Put a `fixes.json` and the scripts in a folder named `fixes` next to `kitbag.exe`/`kb.exe` (or in `%ProgramData%\Kitbag\fixes` for installed copies) to add your own PowerShell fixes to **Fix it**:

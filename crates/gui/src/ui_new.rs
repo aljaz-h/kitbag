@@ -167,6 +167,10 @@ impl App {
                                 let m = ui.min_rect();
                                 let rect = egui::Rect::from_min_max(top, egui::pos2(m.right().max(top.x + 10.0), m.bottom()));
                                 let click = ui.interact(rect, ui.id().with(("tile", &sec.id)), egui::Sense::click());
+                                click.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, format!("{}: {}. Open details", sec.title, sec.summary)));
+                                if click.has_focus() {
+                                    ui.painter().rect_stroke(rect.shrink(1.0), 6.0, egui::Stroke::new(2.0_f32, theme::ACCENT));
+                                }
                                 if click.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                                     goto = Some(p);
                                 }
@@ -521,6 +525,7 @@ impl App {
                     if let Some(c) = p.category() {
                         ui.painter().text(rect.right_center() - egui::vec2(10.0, 0.0), egui::Align2::RIGHT_CENTER, c.name(), egui::FontId::proportional(12.0), theme::MUTED);
                     }
+                    resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::SelectableLabel, true, selected, p.title()));
                     if resp.clicked() {
                         chosen = Some(*p);
                     }

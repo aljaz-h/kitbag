@@ -16,7 +16,7 @@ pub const OK: Color32 = Color32::from_rgb(0x7f, 0xb6, 0x85);
 pub const WARN: Color32 = Color32::from_rgb(0xd9, 0xb3, 0x65);
 pub const BAD: Color32 = Color32::from_rgb(0xd4, 0x76, 0x6b);
 
-pub fn apply(ctx: &egui::Context) {
+pub fn apply(ctx: &egui::Context, high_contrast: bool, reduce_motion: bool) {
     let mut fonts = egui::FontDefinitions::default();
     egui_phosphor::add_to_fonts(&mut fonts, egui_phosphor::Variant::Regular);
     ctx.set_fonts(fonts);
@@ -56,6 +56,21 @@ pub fn apply(ctx: &egui::Context) {
     v.widgets.hovered.bg_stroke = Stroke::new(1.0_f32, ACCENT);
     v.widgets.active.bg_fill = Color32::from_rgb(0x3b, 0x55, 0x63);
     v.widgets.active.weak_bg_fill = Color32::from_rgb(0x3b, 0x55, 0x63);
+    if high_contrast {
+        // Pure white text, strong borders and a clear selection, for low vision.
+        let white = Color32::WHITE;
+        v.override_text_color = Some(white);
+        v.widgets.noninteractive.fg_stroke = Stroke::new(1.0_f32, white);
+        for w in [&mut v.widgets.inactive, &mut v.widgets.hovered, &mut v.widgets.active, &mut v.widgets.open] {
+            w.fg_stroke = Stroke::new(1.5_f32, white);
+            w.bg_stroke = Stroke::new(1.5_f32, white);
+        }
+        v.widgets.noninteractive.bg_stroke = Stroke::new(1.0_f32, Color32::from_rgb(0xb0, 0xb6, 0xbc));
+        v.window_stroke = Stroke::new(1.5_f32, white);
+        v.selection.bg_fill = Color32::from_rgb(0x1f, 0x5f, 0x8f);
+        v.selection.stroke = Stroke::new(2.0_f32, white);
+        v.hyperlink_color = Color32::from_rgb(0x9f, 0xd4, 0xf0);
+    }
     ctx.set_visuals(v);
 
     ctx.style_mut(|s| {
@@ -63,7 +78,17 @@ pub fn apply(ctx: &egui::Context) {
         s.spacing.button_padding = egui::vec2(12.0, 5.0);
         s.spacing.interact_size.y = 26.0;
         s.spacing.scroll = egui::style::ScrollStyle::solid();
+        if reduce_motion {
+            s.animation_time = 0.0;
+        }
     });
+}
+
+/// An icon-only button with a name that screen readers announce and a tooltip for everyone else.
+pub fn icon_button(ui: &mut egui::Ui, glyph: &str, name: &str) -> egui::Response {
+    let r = ui.add(egui::Button::new(RichText::new(glyph).size(18.0)).frame(false)).on_hover_text(name);
+    r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), name));
+    r
 }
 
 pub fn muted(text: impl Into<String>) -> RichText {
@@ -105,6 +130,7 @@ pub fn page_header(ui: &mut egui::Ui, crumb: &str, icon: &str, title: &str, blur
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let (glyph, tip) = if p { (egui_phosphor::regular::STAR, "Unpin from the sidebar") } else { (egui_phosphor::regular::STAR, "Pin to the top of the sidebar") };
                 let r = ui.add(egui::Button::new(RichText::new(glyph).size(20.0).color(if p { WARN } else { MUTED })).frame(false));
+                r.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, p, tip));
                 if r.on_hover_text(tip).clicked() {
                     clicked = true;
                 }

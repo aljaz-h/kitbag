@@ -5,7 +5,7 @@
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Settings {
     #[serde(default)]
     pub favourites: Vec<String>,
@@ -22,6 +22,42 @@ pub struct Settings {
     pub last_update_check: u64,
     #[serde(default)]
     pub last_update_result: Option<String>,
+    /// Interface zoom, 1.0 = normal. Kept between 0.75 and 2.0.
+    #[serde(default = "one")]
+    pub zoom: f32,
+    /// Stronger borders and pure white text for low vision.
+    #[serde(default)]
+    pub high_contrast: bool,
+    /// No animations (spinners still show that something is running).
+    #[serde(default)]
+    pub reduce_motion: bool,
+    /// Page id to open at start instead of Home.
+    #[serde(default)]
+    pub start_page: Option<String>,
+}
+
+fn one() -> f32 {
+    1.0
+}
+
+pub const ZOOM_MIN: f32 = 0.75;
+pub const ZOOM_MAX: f32 = 2.0;
+
+impl Default for Settings {
+    fn default() -> Self {
+        Settings {
+            favourites: Vec::new(),
+            recents: Vec::new(),
+            proxy: None,
+            check_updates_on_start: false,
+            last_update_check: 0,
+            last_update_result: None,
+            zoom: 1.0,
+            high_contrast: false,
+            reduce_motion: false,
+            start_page: None,
+        }
+    }
 }
 
 const FILE: &str = "kitbag-settings.json";
@@ -74,6 +110,21 @@ impl Settings {
             }
         }
         Err(last)
+    }
+
+    /// Zoom clamped to the supported range, and 1.0 if the file held nonsense.
+    pub fn zoom_clamped(&self) -> f32 {
+        if self.zoom.is_finite() {
+            self.zoom.clamp(ZOOM_MIN, ZOOM_MAX)
+        } else {
+            1.0
+        }
+    }
+
+    /// Where settings are (or would be) saved: the first existing file, else the first candidate.
+    pub fn location() -> Option<PathBuf> {
+        let c = candidate_paths();
+        c.iter().find(|p| p.exists()).cloned().or_else(|| c.into_iter().next())
     }
 
     pub fn is_favourite(&self, id: &str) -> bool {
@@ -136,5 +187,19 @@ mod tests {
         assert_eq!(s.recents.len(), MAX_RECENTS);
         assert_eq!(s.recents[0], "P5");
         assert_eq!(s.recents.iter().filter(|r| *r == "P5").count(), 1);
+    }
+
+    #[test]
+    fn old_files_get_default_appearance_and_bad_zoom_is_clamped() {
+        let s: Settings = serde_json::from_str(r#"{"favourites":["SysTemps"]}"#).unwrap();
+        assert_eq!(s.zoom, 1.0);
+        assert!(!s.high_contrast && !s.reduce_motion && s.start_page.is_none());
+        let mut s = s;
+        s.zoom = 9.0;
+        assert_eq!(s.zoom_clamped(), ZOOM_MAX);
+        s.zoom = f32::NAN;
+        assert_eq!(s.zoom_clamped(), 1.0);
+        s.zoom = 0.1;
+        assert_eq!(s.zoom_clamped(), ZOOM_MIN);
     }
 }

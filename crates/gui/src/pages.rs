@@ -164,6 +164,8 @@ pub enum Page {
     FixIt,
     Report,
     HealthCheck,
+    Settings,
+    About,
     DiagSlow,
     DiagCrashes,
     DiagReliability,
@@ -198,6 +200,8 @@ impl Page {
             Page::NetHosts => "Hosts file",
             Page::Support => "Diagnostics & support",
             Page::HealthCheck => "Full health check",
+            Page::Settings => "Settings",
+            Page::About => "About Kitbag",
             Page::DiagSlow => "Why is this PC slow?",
             Page::DiagCrashes => "Crashes & blue screens",
             Page::DiagReliability => "Reliability history",
@@ -206,10 +210,10 @@ impl Page {
             Page::DiagSoft => "Software problems",
             Page::DiagProcs => "Running program check",
             Page::NetSpeed => "Internet speed test",
-            Page::DiagUpdate => "Windows Update troubleshooter",
+            Page::DiagUpdate => "Update troubleshooter",
             Page::Help => "Help: what to try next",
             Page::Toolbox => "Toolbox",
-            Page::Snapshots => "Before & after snapshots",
+            Page::Snapshots => "Snapshots",
             Page::CustomerSummary => "Customer summary",
             Page::Notes => "Notes for this PC",
             Page::SysDevices => "Problem devices",
@@ -279,6 +283,8 @@ impl Page {
             Page::SysTemps => i::THERMOMETER,
             Page::Compliance => i::SEAL_CHECK,
             Page::HealthCheck => i::HEART_STRAIGHT,
+            Page::Settings => i::GEAR,
+            Page::About => i::INFO,
             Page::DiagSlow => i::GAUGE,
             Page::DiagCrashes => i::BUG,
             Page::DiagReliability => i::CLOCK_COUNTER_CLOCKWISE,
@@ -344,6 +350,8 @@ impl Page {
             Page::Support => "Crash reports, the log, and what to send when something goes wrong.",
             Page::NetHosts => "The hosts file can silently redirect websites. See every entry and what is suspicious.",
             Page::HealthCheck => "One pass over storage, memory, security, updates, battery, start-up, services and errors.",
+            Page::Settings => "Text size, contrast, start page and where Kitbag keeps its files.",
+            Page::About => "Version, licence, credits and privacy.",
             Page::DiagSlow => "Checks processor, memory, disk, heat, power plan and start-up load together and names the likely cause.",
             Page::DiagCrashes => "Reads blue-screen codes, crash dumps and application crashes and says what they usually mean.",
             Page::DiagReliability => "A day-by-day view of failures and installs, linking problems to what changed just before.",
@@ -386,7 +394,7 @@ impl Page {
     }
 
     pub fn all() -> Vec<Page> {
-        std::iter::once(Page::Home).chain(Category::ALL.iter().flat_map(|c| c.pages().iter().copied())).collect()
+        std::iter::once(Page::Home).chain(Category::ALL.iter().flat_map(|c| c.pages().iter().copied())).chain([Page::Settings, Page::About]).collect()
     }
 
     pub fn from_id(id: &str) -> Option<Page> {

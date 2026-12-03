@@ -119,7 +119,7 @@ pub fn data_table(ui: &mut egui::Ui, id: &str, st: &mut TableState, cols: &[Col]
         ui.horizontal(|ui| {
             ui.label(egui::RichText::new(egui_phosphor::regular::FUNNEL).color(theme::MUTED));
             ui.add(egui::TextEdit::singleline(&mut st.filter).hint_text("Filter...").desired_width(220.0));
-            if !st.filter.is_empty() && ui.small_button(egui_phosphor::regular::X).clicked() {
+            if !st.filter.is_empty() && crate::theme::icon_button(ui, egui_phosphor::regular::X, "Clear filter").clicked() {
                 st.filter.clear();
             }
         });
@@ -137,6 +137,7 @@ pub fn data_table(ui: &mut egui::Ui, id: &str, st: &mut TableState, cols: &[Col]
             let active = matches!(st.sort, Some((sc, _)) if sc == i);
             let text = RichText::new(format!("{}{}", c.title, arrow)).strong().color(if active { theme::ACCENT } else { theme::MUTED });
             let r = ui.add(egui::Label::new(text).sense(egui::Sense::click()));
+            r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, format!("Sort by {}", c.title)));
             if r.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                 st.sort = match st.sort {
                     Some((sc, true)) if sc == i => Some((i, false)),

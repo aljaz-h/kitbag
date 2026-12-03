@@ -179,6 +179,12 @@ Kitbag can be deployed and managed centrally: a silent **MSI**, **Group Policy /
 - **Reports → Diagnostics & support** lists reports and recent activity. Try it with `kitbag.exe --test-crash`.
 - Releases include `SHA256SUMS.txt` so you can check your download.
 
+## Settings, accessibility and About
+
+The gear and info icons at the top of the sidebar open **Settings** (text size 75-200%, high contrast, reduce motion, start page, where files are kept) and **About** (version and build, the GPL-3.0-or-later licence and warranty notice, credits, privacy, links to the licences of every dependency).
+
+Accessibility: everything can be used from the keyboard (Tab, Enter/Space, Ctrl+K to jump to a tool, Ctrl +/- to resize); focused items get a visible outline; icon-only buttons have names; findings always show a word (Problem, Check, OK) as well as a colour; text colours meet WCAG AA contrast on the dark theme. Kitbag exposes its controls to Windows screen readers through AccessKit. **That has not been tried with Narrator or NVDA yet**, so treat screen-reader support as untested and tell us what is missing.
+
 ## Known limits
 
 - The troubleshooting tools (slow PC, crashes, reliability, updates, drivers, connection test, speed test, stress test, snapshots) are exercised on a GitHub Windows virtual machine on every change, which has no battery, Wi-Fi, printers or real temperature sensors and no real blue screens. **They have not been tried on real faulty PCs yet.** Where Windows gives no data they say "could not check" and why, rather than guessing. The stress test is short by default; set `KITBAG_STRESS_SECS` (5-300) for longer.

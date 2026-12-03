@@ -18,6 +18,7 @@ mod export;
 mod ui_win;
 mod ui_win2;
 mod ui_diag;
+mod ui_settings;
 
 use eframe::egui::{self, RichText};
 use kitbag_core::disk::{self, CleanupStats, CleanupTarget, DirNode, DupGroup, FoundFile, Progress, ReadScanReport, SpeedResult, VolumeInfo};
@@ -193,6 +194,8 @@ struct App {
     snap_b: usize,
     snap_diff: Option<Result<kitbag_core::diag::ToolReport, String>>,
     snap_loaded: bool,
+    about_tex: Option<egui::TextureHandle>,
+    license_open: bool,
     notes_cache: Option<Vec<kitbag_core::store::Note>>,
     toolbox_found: Option<Vec<Option<PathBuf>>>,
     summary_text: String,
@@ -353,6 +356,8 @@ impl App {
             snap_b: 0,
             snap_diff: None,
             snap_loaded: false,
+            about_tex: None,
+            license_open: false,
             notes_cache: None,
             toolbox_found: None,
             summary_text: String::new(),
@@ -394,7 +399,13 @@ impl App {
         if let Ok(p) = std::env::var("KITBAG_PATH") {
             self.disk_path = p;
         }
-        let Ok(want) = std::env::var("KITBAG_PAGE") else { return };
+        let Ok(want) = std::env::var("KITBAG_PAGE") else {
+            // No page asked for on the command line: honour the start page from Settings.
+            if let Some(p) = self.settings.start_page.as_deref().and_then(Page::from_id) {
+                self.go(p);
+            }
+            return;
+        };
         let want = want.to_lowercase();
         let found = Page::from_id(&want);
         let Some(page) = found else { return };
@@ -735,6 +746,8 @@ impl eframe::App for App {
                         Page::NetHosts => self.ui_net_hosts(ui, ctx),
                         Page::Support => self.ui_support(ui, ctx),
                         Page::Compliance => self.ui_compliance(ui, ctx),
+                        Page::Settings => self.ui_settings(ui, ctx),
+                        Page::About => self.ui_about(ui, ctx),
                         Page::DiagSlow | Page::DiagCrashes | Page::DiagReliability | Page::DiagUpdate | Page::NetSpeed | Page::DiagStress | Page::DiagMemory | Page::DiagSoft | Page::DiagProcs | Page::Snapshots | Page::CustomerSummary | Page::Notes | Page::Help | Page::Toolbox => {
                             self.diag_page(ui, ctx);
                         }
@@ -751,6 +764,12 @@ impl eframe::App for App {
         self.cleanup_confirm_window(ctx);
         self.repair_confirm_window(ctx);
         self.script_confirm_window(ctx);
+        self.license_window(ctx);
+        // Ctrl +/- zoom is built into egui; remember where the user left it.
+        if (ctx.zoom_factor() - self.settings.zoom_clamped()).abs() > 0.001 {
+            self.settings.zoom = ctx.zoom_factor();
+            let _ = self.settings.save();
+        }
         self.palette_window(ctx);
         self.crash_window(ctx);
     }
@@ -770,7 +789,17 @@ impl App {
             .exact_width(256.0)
             .frame(egui::Frame::none().fill(theme::SIDEBAR).inner_margin(egui::Margin::same(12.0)))
             .show(ctx, |ui| {
-                ui.label(RichText::new("Kitbag").size(20.0).strong().color(theme::ACCENT));
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new("Kitbag").size(20.0).strong().color(theme::ACCENT));
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if theme::icon_button(ui, egui_phosphor::regular::INFO, "About Kitbag: version, licence and credits").clicked() {
+                            goto = Some(Page::About);
+                        }
+                        if theme::icon_button(ui, egui_phosphor::regular::GEAR, "Settings").clicked() {
+                            goto = Some(Page::Settings);
+                        }
+                    });
+                });
                 ui.label(theme::muted("IT troubleshooting toolkit"));
                 ui.add_space(8.0);
                 ui.add(
@@ -808,6 +837,10 @@ impl App {
                             egui::FontId::proportional(16.0),
                             color,
                         );
+                    }
+                    resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::SelectableLabel, true, selected, label));
+                    if resp.has_focus() {
+                        ui.painter().rect_stroke(rect.shrink(1.0), 5.0, egui::Stroke::new(2.0_f32, theme::ACCENT));
                     }
                     resp.clicked()
                 };
@@ -975,7 +1008,7 @@ impl App {
     }
 }
 
-fn window_icon() -> egui::IconData {
+pub(crate) fn window_icon() -> egui::IconData {
     eframe::icon_data::from_png_bytes(include_bytes!("../../../assets/icon-256.png")).unwrap_or_default()
 }
 
@@ -1001,8 +1034,9 @@ fn main() -> eframe::Result<()> {
         "Kitbag",
         options,
         Box::new(move |cc| {
-            theme::apply(&cc.egui_ctx);
             let mut app = app;
+            theme::apply(&cc.egui_ctx, app.settings.high_contrast, app.settings.reduce_motion);
+            cc.egui_ctx.set_zoom_factor(app.settings.zoom_clamped());
             app.apply_launch_options(&cc.egui_ctx);
             Ok(Box::new(app))
         }),
