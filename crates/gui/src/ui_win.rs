@@ -78,14 +78,15 @@ impl App {
 
     pub(crate) fn ui_sys_events(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         crate::widgets::card(ui, |ui| {
-            ui.horizontal(|ui| {
-                ui.label(theme::muted("Look back"));
-                ui.add(egui::Slider::new(&mut self.events_days, 1..=30).suffix(" days"));
-                if self.run_button(ui, "Read event log") {
-                    let d = self.events_days;
-                    self.spawn(ctx, "Reading event log", move |_| Msg::Events(kitbag_core::eventlog::recent_errors(d)));
-                }
+            let mut days = self.events_days as f64;
+            ui.allocate_ui(egui::vec2(ui.available_width().min(420.0), 0.0), |ui| {
+                crate::widgets::slider(ui, "Look back", &mut days, 1.0..=30.0, 1.0, " days");
             });
+            self.events_days = days as _;
+            if self.run_button(ui, "Read event log") {
+                let d = self.events_days;
+                self.spawn(ctx, "Reading event log", move |_| Msg::Events(kitbag_core::eventlog::recent_errors(d)));
+            }
             ui.label(theme::muted("Critical and error events from System and Application, up to 500."));
         });
         match &self.events {
@@ -93,23 +94,36 @@ impl App {
             Some(Ok(items)) if items.is_empty() => note(ui, "No critical or error events in that period."),
             Some(Ok(items)) => {
                 let groups = kitbag_core::eventlog::group_events(items);
-                ui.label(theme::muted(format!("{} events in {} groups", items.len(), groups.len())));
-                for g in &groups {
-                    crate::widgets::card(ui, |ui| {
-                        ui.horizontal(|ui| {
-                            let col = if g.level == "Critical" { theme::FIX } else { theme::WARN };
-                            ui.label(RichText::new(format!("{}x", g.count)).family(crate::theme::semibold_family()).color(col));
-                            ui.label(RichText::new(&g.provider).family(crate::theme::semibold_family()));
-                            ui.label(theme::muted(format!("ID {}  |  latest {}", g.id, g.latest.replace('T', " "))));
+                crate::widgets::card(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.label(theme::card_title("Grouped events"));
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            ui.label(theme::muted(format!("{} events in {} groups", items.len(), groups.len())));
                         });
-                        if let Some(x) = &g.explanation {
-                            ui.label(x);
-                        }
-                        if !g.sample.is_empty() {
-                            ui.label(theme::muted(&g.sample));
-                        }
                     });
-                }
+                    for (k, g) in groups.iter().enumerate() {
+                        let critical = g.level == "Critical";
+                        crate::widgets::expandable_rich(
+                            ui,
+                            ("evgroup", k),
+                            false,
+                            |ui| {
+                                crate::widgets::badge_slot(ui, if critical { crate::widgets::Status::Fix } else { crate::widgets::Status::Check }, 80.0);
+                                ui.label(theme::semibold(format!("{}×", g.count), theme::T_BODY).color(if critical { theme::FIX } else { theme::WARN }));
+                                ui.label(theme::semibold(&g.provider, theme::T_BODY).color(theme::TEXT));
+                                ui.label(theme::muted(format!("ID {}", g.id)))
+                            },
+                            &format!("{} {} events from {}", g.count, g.level, g.provider),
+                            |ui| {
+                                if let Some(x) = &g.explanation {
+                                    ui.add(egui::Label::new(RichText::new(x).color(theme::TEXT)).wrap());
+                                }
+                                crate::widgets::kv_list(ui, &[("Level", g.level.clone()), ("Event ID", g.id.to_string()), ("Latest", g.latest.replace('T', " ")), ("Example", g.sample.clone())]);
+                            },
+                        );
+                        ui.add_space(theme::S1);
+                    }
+                });
             }
             None => crate::charts::empty_state(ui, egui_phosphor::regular::WARNING_CIRCLE, "Log not read yet", "Read recent crashes and errors from the Windows logs, grouped and explained."),
         }
@@ -122,9 +136,9 @@ impl App {
         match &self.wifi {
             Some(Err(e)) => error_card(ui, e),
             Some(Ok(r)) => {
-                crate::widgets::card(ui, |ui| {
+                crate::widgets::card_titled(ui, "Advice", |ui| {
                     for a in &r.advice {
-                        ui.label(RichText::new(a).family(crate::theme::semibold_family()));
+                        ui.add(egui::Label::new(RichText::new(a).color(theme::TEXT)).wrap());
                     }
                 });
                 let s = &r.status;
@@ -139,20 +153,19 @@ impl App {
                         (egui_phosphor::regular::GAUGE, "Speed (down / up)", format!("{} / {} Mbps", dash(s.rx_mbps.map(|x| format!("{x:.0}"))), dash(s.tx_mbps.map(|x| format!("{x:.0}"))))),
                     ]);
                 }
-                crate::widgets::section(ui, "Nearby access points");
-                crate::widgets::card(ui, |ui| {
-                    egui::Grid::new("wifinear").num_columns(3).spacing([18.0, 4.0]).striped(true).show(ui, |ui| {
-                        ui.label(theme::muted("Network"));
-                        ui.label(theme::muted("Channel"));
-                        ui.label(theme::muted("Signal"));
-                        ui.end_row();
-                        for n in &r.nearby {
-                            ui.label(if n.ssid.is_empty() { "(hidden)" } else { &n.ssid });
-                            ui.label(n.channel.map(|c| c.to_string()).unwrap_or("-".into()));
-                            ui.label(n.signal_percent.map(|c| format!("{c}%")).unwrap_or("-".into()));
-                            ui.end_row();
-                        }
-                    });
+                let rows: Vec<Vec<Cell>> = r
+                    .nearby
+                    .iter()
+                    .map(|n| {
+                        vec![
+                            Cell::text(if n.ssid.is_empty() { "(hidden)".to_string() } else { n.ssid.clone() }),
+                            n.channel.map(|c| Cell::num(c as f64, c.to_string())).unwrap_or_else(|| Cell::text("-")),
+                            n.signal_percent.map(|c| Cell::num(c as f64, format!("{c}%"))).unwrap_or_else(|| Cell::text("-")),
+                        ]
+                    })
+                    .collect();
+                crate::widgets::card_titled(ui, "Nearby access points", |ui| {
+                    self.table(ui, "wifinear", &[col_w("Network", 40), col("Channel"), col("Signal")], &rows, false);
                 });
             }
             None => crate::charts::empty_state(ui, egui_phosphor::regular::WIFI_HIGH, "No diagnosis yet", "Check signal, channel and crowding, with advice on what to change."),
@@ -196,50 +209,63 @@ impl App {
 
     pub(crate) fn ui_fixit(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         let read_only = self.read_only_notice(ui);
-        if !self.is_admin {
-            crate::widgets::card(ui, |ui| {
-                ui.label(theme::warn_text(
-                    "Kitbag is not running as administrator. Fixes marked \"admin\" will fail until you restart it as administrator.",
-                ));
-                self.admin_button(ui, ctx);
-            });
+        if cfg!(windows) && !self.is_admin && crate::widgets::admin_banner(ui, "Kitbag is not running as administrator. Fixes marked \"admin\" will fail until you restart it as administrator.") {
+            self.restart_as_admin(ctx);
         }
-        for r in repair::all() {
-            crate::widgets::card(ui, |ui| {
+        crate::widgets::card_titled(ui, "One-click fixes", |ui| {
+            for (k, r) in repair::all().into_iter().enumerate() {
+                if k > 0 {
+                    crate::widgets::divider(ui);
+                }
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new(r.title).family(crate::theme::semibold_family()));
-                    if r.needs_admin {
-                        ui.label(theme::muted("admin"));
-                    }
-                    if r.needs_reboot {
-                        ui.label(theme::muted("restart needed"));
-                    }
-                    if r.slow {
-                        ui.label(theme::muted("slow"));
-                    }
+                    ui.set_min_height(theme::CONTROL_H + theme::S2);
+                    ui.allocate_ui_with_layout(egui::vec2((ui.available_width() - 110.0).max(160.0), 0.0), egui::Layout::top_down(egui::Align::Min), |ui| {
+                        ui.spacing_mut().item_spacing.y = 2.0;
+                        crate::widgets::pill_row(ui, |ui| {
+                            ui.label(theme::semibold(r.title, theme::T_BODY).color(theme::TEXT));
+                            if r.needs_admin {
+                                crate::widgets::pill(ui, "", "Admin", theme::MUTED, theme::NEUTRAL_BG);
+                            }
+                            if r.needs_reboot {
+                                crate::widgets::pill(ui, "", "Restart needed", theme::WARN, theme::WARN_BG);
+                            }
+                            if r.slow {
+                                crate::widgets::pill(ui, "", "Slow", theme::MUTED, theme::NEUTRAL_BG);
+                            }
+                        });
+                        ui.add(egui::Label::new(theme::dim(r.description)).wrap());
+                    });
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui.add_enabled(!self.busy && !read_only, egui::Button::new(format!("{}  Run...", egui_phosphor::regular::PLAY))).clicked() {
+                        if ui.add_enabled_ui(!self.busy && !read_only, |ui| crate::widgets::btn(ui, egui_phosphor::regular::PLAY, "Run...")).inner.clicked() {
                             self.repair_confirm = Some(r.id);
                         }
                     });
                 });
-                ui.label(theme::muted(r.description));
-            });
-        }
+            }
+        });
         self.ui_scripts_section(ui, read_only);
         match &self.repair_result {
             Some(Err(e)) => error_card(ui, e),
             Some(Ok(res)) => {
-                crate::widgets::section(ui, "Last result");
-                crate::widgets::card(ui, |ui| {
+                crate::widgets::card_titled(ui, "Last result", |ui| {
                     if res.ok {
                         ui.label(theme::ok_text("Finished successfully."));
                     } else {
                         ui.label(theme::bad_text("Finished with errors. Details below; many fixes need administrator rights."));
                     }
-                    egui::ScrollArea::vertical().max_height(260.0).show(ui, |ui| {
-                        ui.monospace(&res.output);
-                    });
+                    let saved = match crate::widgets::command_output(ui, "repair-output", &res.output, 260.0) {
+                        crate::widgets::OutputAction::SaveText => Some(kitbag_core::export::save("Fix output", &res.output, false)),
+                        crate::widgets::OutputAction::SaveHtml => Some(kitbag_core::export::save("Fix output", &res.output, true)),
+                        _ => None,
+                    };
+                    if let Some(r) = saved {
+                        let until = ui.input(|i| i.time) + 4.0;
+                        let (ok, text) = match r {
+                            Ok(p) => (true, format!("Saved {}", p.display())),
+                            Err(e) => (false, e),
+                        };
+                        self.toasts.push(crate::widgets::Toast { ok, text, until });
+                    }
                 });
             }
             None => {}
@@ -263,8 +289,8 @@ impl App {
                         Condition::Unknown => theme::MUTED,
                     };
                     if let Some(h) = b.health_percent {
-                        ui.label(RichText::new(format!("{h:.0}% of original capacity")).size(20.0).family(crate::theme::semibold_family()).color(col));
-                        crate::charts::meter(ui, (h / 100.0) as f32, col, 12.0);
+                        ui.label(theme::semibold(format!("{h:.0}% of original capacity"), theme::T_STAT).color(col));
+                        crate::widgets::bar(ui, (h / 100.0) as f32, col);
                     }
                     ui.label(&b.advice);
                 });
@@ -425,7 +451,7 @@ impl App {
             Some(Ok(r)) => {
                 crate::widgets::card(ui, |ui| {
                     ui.horizontal(|ui| {
-                        ui.label(RichText::new(&r.ip).size(22.0).family(crate::theme::semibold_family()));
+                        ui.label(theme::semibold(&r.ip, theme::T_STAT).color(theme::TEXT));
                         if crate::widgets::small_btn(ui, egui_phosphor::regular::COPY_SIMPLE, "Copy").clicked() {
                             ctx.copy_text(r.ip.clone());
                         }
@@ -451,35 +477,22 @@ impl App {
             self.repair_confirm = None;
             return;
         };
-        let mut run = false;
-        let mut close = false;
-        egui::Window::new("Run this fix?")
-            .collapsible(false)
-            .resizable(false)
-            .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
-            .show(ctx, |ui| {
-                ui.set_max_width(420.0);
-                ui.label(RichText::new(r.title).family(crate::theme::semibold_family()));
-                ui.label(r.description);
-                if r.needs_reboot {
-                    ui.label(theme::warn_text("A restart is needed afterwards for this to take effect."));
-                }
-                if r.slow {
-                    ui.label(theme::muted("This can take many minutes. Kitbag stays usable but cannot cancel it once started."));
-                }
-                if r.needs_admin && !self.is_admin {
-                    ui.label(theme::warn_text("Not running as administrator: this will probably fail."));
-                }
-                ui.add_space(8.0);
-                ui.horizontal(|ui| {
-                    if ui.button(RichText::new("Run fix").family(crate::theme::semibold_family())).clicked() {
-                        run = true;
-                    }
-                    if crate::widgets::btn(ui, egui_phosphor::regular::X, "Cancel").clicked() {
-                        close = true;
-                    }
-                });
-            });
+        let mut notes: Vec<(String, egui::Color32)> = Vec::new();
+        if r.needs_reboot {
+            notes.push(("A restart is needed afterwards for this to take effect.".into(), theme::WARN));
+        }
+        if r.slow {
+            notes.push(("This can take many minutes. Kitbag stays usable but cannot cancel it once started.".into(), theme::MUTED));
+        }
+        if r.needs_admin && !self.is_admin {
+            notes.push(("Not running as administrator: this will probably fail.".into(), theme::WARN));
+        }
+        let answer = crate::widgets::confirm_dialog_with(ctx, "repair-confirm", &format!("Run \"{}\"?", r.title), r.description, "No backup is made; this changes Windows settings or files.", "Run fix", |ui| {
+            for (t, c) in &notes {
+                ui.add(egui::Label::new(RichText::new(t).color(*c)).wrap());
+            }
+        });
+        let (run, close) = (answer == crate::widgets::Confirm::Go, answer == crate::widgets::Confirm::Cancel);
         if run {
             self.repair_confirm = None;
             self.repair_result = None;

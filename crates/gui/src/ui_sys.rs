@@ -115,7 +115,7 @@ impl App {
             }
             let mut groups: Vec<(String, u64, Vec<&kitbag_core::system::ProcInfo>)> =
                 groups.into_iter().map(|(n, v)| (n, v.iter().map(|p| p.memory_bytes).sum(), v)).collect();
-            groups.sort_by(|a, b| b.1.cmp(&a.1));
+            groups.sort_by_key(|g| std::cmp::Reverse(g.1));
             let total = self.summary.ram_total_bytes.max(1);
             let procs_count = self.procs.len();
             w::card(ui, |ui| {

@@ -40,6 +40,38 @@ pub fn card_titled<R>(ui: &mut Ui, title: &str, add: impl FnOnce(&mut Ui) -> R) 
     })
 }
 
+/// Rows inside one card, divided by thin lines (instead of one card per item).
+pub fn rows<T>(ui: &mut Ui, items: &[T], mut row: impl FnMut(&mut Ui, usize, &T)) {
+    for (i, it) in items.iter().enumerate() {
+        if i > 0 {
+            ui.add_space(S1);
+            divider(ui);
+            ui.add_space(S1);
+        }
+        row(ui, i, it);
+    }
+}
+
+/// A list row: status badge in a fixed slot, a semibold title, wrapped detail lines.
+pub fn status_row(ui: &mut Ui, status: Option<Status>, title: &str, details: &[&str]) {
+    ui.horizontal_top(|ui| {
+        if let Some(st) = status {
+            ui.add_space(0.0);
+            ui.vertical(|ui| {
+                ui.add_space(1.0);
+                badge_slot(ui, st, 104.0);
+            });
+        }
+        ui.vertical(|ui| {
+            ui.spacing_mut().item_spacing.y = 2.0;
+            ui.add(egui::Label::new(semibold(title, T_BODY).color(TEXT)).wrap());
+            for d in details.iter().filter(|d| !d.is_empty()) {
+                ui.add(egui::Label::new(dim(*d)).wrap());
+            }
+        });
+    });
+}
+
 /// A heading inside a card or between cards.
 pub fn section(ui: &mut Ui, text: &str) {
     ui.add_space(S1);
@@ -460,6 +492,43 @@ pub fn number_input(ui: &mut Ui, value: &mut String, name: &str, width: f32) -> 
         value.retain(|c| c.is_ascii_digit());
     }
     value.parse().ok()
+}
+
+/// A whole-number field followed by its unit, kept within `lo..=hi`. Works with any unsigned
+/// integer through `u64`.
+pub fn number_u64(ui: &mut Ui, value: &mut u64, lo: u64, hi: u64, unit: &str, name: &str, width: f32) -> Response {
+    let id = ui.id().with(("number", name));
+    let mut text = ui.data_mut(|d| d.get_temp::<String>(id)).unwrap_or_else(|| value.to_string());
+    let r = ui
+        .horizontal(|ui| {
+            let r = input_w(ui, &mut text, &lo.to_string(), name, width);
+            if !unit.is_empty() {
+                ui.label(dim(unit));
+            }
+            r
+        })
+        .inner;
+    if r.changed() {
+        text.retain(|c| c.is_ascii_digit());
+        if let Ok(n) = text.parse::<u64>() {
+            *value = n.clamp(lo, hi);
+        }
+    }
+    if r.has_focus() {
+        ui.data_mut(|d| d.insert_temp(id, text));
+    } else {
+        // Show the stored value (clamped) when the field is not being edited.
+        ui.data_mut(|d| d.remove::<String>(id));
+    }
+    r
+}
+
+/// `number_u64` for `usize` and `u32` values.
+pub fn number_usize(ui: &mut Ui, value: &mut usize, lo: usize, hi: usize, unit: &str, name: &str, width: f32) -> Response {
+    let mut v = *value as u64;
+    let r = number_u64(ui, &mut v, lo as u64, hi as u64, unit, name, width);
+    *value = v as usize;
+    r
 }
 
 /// A date box (day/month/year) with a calendar mark. Returns an error message when the text is not a date.

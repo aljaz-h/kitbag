@@ -3,11 +3,6 @@
 use crate::{theme, widgets};
 use eframe::egui::{self, Color32};
 
-/// An 8 pt meter. `frac` is 0..=1. (The old height argument is ignored: bars are one size.)
-pub fn meter(ui: &mut egui::Ui, frac: f32, color: Color32, _height: f32) {
-    widgets::bar(ui, frac, color);
-}
-
 /// Meter with a "NN%" label at the right end.
 pub fn meter_with_label(ui: &mut egui::Ui, frac: f32, color: Color32, label: &str) {
     ui.horizontal(|ui| {

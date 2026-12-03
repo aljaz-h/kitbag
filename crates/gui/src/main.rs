@@ -674,6 +674,11 @@ impl App {
         ui.add_space(4.0);
     }
 
+    /// A second action on a tool page (secondary button; disabled while a job runs).
+    fn run_button_secondary(&self, ui: &mut egui::Ui, label: &str) -> bool {
+        ui.add_enabled_ui(!self.busy, |ui| crate::widgets::btn(ui, egui_phosphor::regular::PLAY, label)).inner.clicked()
+    }
+
     /// The main action of a tool page (primary button; disabled while a job runs).
     fn run_button(&self, ui: &mut egui::Ui, label: &str) -> bool {
         ui.add_enabled_ui(!self.busy, |ui| crate::widgets::primary(ui, egui_phosphor::regular::PLAY, label)).inner.clicked()
@@ -850,7 +855,7 @@ impl eframe::App for App {
         if step / 2 < pts.len() && step / 2 <= k {
             let pos = pts[step / 2];
             raw_input.events.push(egui::Event::PointerMoved(pos));
-            raw_input.events.push(egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed: step % 2 == 0, modifiers: Default::default() });
+            raw_input.events.push(egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed: step.is_multiple_of(2), modifiers: Default::default() });
             ctx.data_mut(|d| d.insert_temp(egui::Id::new("dbg-clicks"), step + 1));
         }
     }

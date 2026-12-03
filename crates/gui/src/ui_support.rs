@@ -330,7 +330,7 @@ impl App {
                 ui.label(theme::warn_text("The update check is turned off by your organisation."));
             } else {
                 ui.horizontal(|ui| {
-                    if self.run_button(ui, "Check for updates") {
+                    if self.run_button_secondary(ui, "Check for updates") {
                         check_now = true;
                     }
                     ui.checkbox(&mut auto, "Check when Kitbag starts (once a day)");

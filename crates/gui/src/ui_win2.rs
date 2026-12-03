@@ -7,16 +7,22 @@ use kitbag_core::security::Status;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
+use crate::ui_win::error_card;
+use crate::widgets::{self as w, Status as St};
+
 fn note(ui: &mut egui::Ui, text: &str) {
-    crate::widgets::card(ui, |ui| {
-        ui.label(theme::muted(text));
+    w::card(ui, |ui| {
+        ui.label(theme::dim(text));
     });
 }
 
-fn error_card(ui: &mut egui::Ui, e: &str) {
-    crate::widgets::card(ui, |ui| {
-        ui.label(theme::warn_text(e));
-    });
+fn sec_status(s: Status) -> St {
+    match s {
+        Status::Good => St::Ok,
+        Status::Warning => St::Check,
+        Status::Bad => St::Fix,
+        Status::Unknown => St::NotChecked,
+    }
 }
 
 impl App {
@@ -28,33 +34,24 @@ impl App {
         match &self.security {
             Some(Err(e)) => error_card(ui, e),
             Some(Ok(v)) => {
-                let bad = v.iter().filter(|c| c.status == Status::Bad).count();
-                let warn = v.iter().filter(|c| c.status == Status::Warning).count();
-                crate::widgets::card(ui, |ui| {
-                    let (txt, col) = if bad > 0 {
-                        (format!("{bad} problem(s) need attention"), theme::FIX)
-                    } else if warn > 0 {
-                        (format!("{warn} item(s) worth a look"), theme::WARN)
-                    } else {
-                        ("No problems found".to_string(), theme::OK)
-                    };
-                    ui.label(RichText::new(txt).size(18.0).family(crate::theme::semibold_family()).color(col));
+                let count = |st: Status| v.iter().filter(|c| c.status == st).count();
+                w::tile_row(ui, &[
+                    ("OK", count(Status::Good).to_string(), "items", theme::OK),
+                    ("Check", count(Status::Warning).to_string(), "items", theme::WARN),
+                    ("Fix", count(Status::Bad).to_string(), "items", theme::FIX),
+                    ("Not checked", count(Status::Unknown).to_string(), "items", theme::MUTED),
+                ]);
+                ui.add_space(theme::GAP - ui.spacing().item_spacing.y);
+                let mut order: Vec<_> = v.iter().collect();
+                order.sort_by_key(|c| match c.status {
+                    Status::Bad => 0,
+                    Status::Warning => 1,
+                    Status::Unknown => 2,
+                    Status::Good => 3,
                 });
-                for c in v {
-                    crate::widgets::card(ui, |ui| {
-                        let (tag, col) = match c.status {
-                            Status::Good => ("OK", theme::OK),
-                            Status::Warning => ("CHECK", theme::WARN),
-                            Status::Bad => ("FIX", theme::FIX),
-                            Status::Unknown => ("?", theme::MUTED),
-                        };
-                        ui.horizontal(|ui| {
-                            ui.label(RichText::new(tag).family(crate::theme::semibold_family()).color(col));
-                            ui.label(RichText::new(&c.name).family(crate::theme::semibold_family()));
-                        });
-                        ui.label(&c.detail);
-                    });
-                }
+                w::card_titled(ui, "Security settings", |ui| {
+                    w::rows(ui, &order, |ui, _, c| w::status_row(ui, Some(sec_status(c.status)), &c.name, &[&c.detail]));
+                });
             }
             None => crate::charts::empty_state(ui, egui_phosphor::regular::SHIELD_CHECK, "Not checked yet", "Check antivirus, firewall, encryption, updates and activation on one page."),
         }
@@ -68,27 +65,31 @@ impl App {
         match &self.accounts {
             Some(Err(e)) => error_card(ui, e),
             Some(Ok(r)) => {
-                for a in &r.accounts {
-                    crate::widgets::card(ui, |ui| {
-                        ui.horizontal(|ui| {
-                            ui.label(RichText::new(&a.name).family(crate::theme::semibold_family()));
-                            if a.is_admin {
-                                ui.label(theme::warn_text("administrator"));
-                            }
-                            if !a.enabled {
-                                ui.label(theme::muted("disabled"));
-                            }
+                w::card_titled(ui, "Local accounts", |ui| {
+                    w::rows(ui, &r.accounts, |ui, _, a| {
+                        ui.horizontal_top(|ui| {
+                            ui.vertical(|ui| {
+                                ui.spacing_mut().item_spacing.y = 2.0;
+                                w::pill_row(ui, |ui| {
+                                    ui.label(theme::semibold(&a.name, theme::T_BODY).color(theme::TEXT));
+                                    if a.is_admin {
+                                        w::pill(ui, "", "Administrator", theme::WARN, theme::WARN_BG);
+                                    }
+                                    if !a.enabled {
+                                        w::pill(ui, "", "Disabled", theme::MUTED, theme::NEUTRAL_BG);
+                                    }
+                                });
+                                let last = if a.last_logon.is_empty() { "never".to_string() } else { a.last_logon.replace('T', " ") };
+                                ui.label(theme::muted(format!("Last sign-in: {last}")));
+                                for warn in &a.warnings {
+                                    ui.add(egui::Label::new(theme::warn_text(warn)).wrap());
+                                }
+                            });
                         });
-                        let last = if a.last_logon.is_empty() { "never".to_string() } else { a.last_logon.replace('T', " ") };
-                        ui.label(theme::muted(format!("Last sign-in: {last}")));
-                        for w in &a.warnings {
-                            ui.label(theme::warn_text(w));
-                        }
                     });
-                }
+                });
                 if !r.other_admins.is_empty() {
-                    crate::widgets::section(ui, "Other administrators");
-                    crate::widgets::card(ui, |ui| {
+                    w::card_titled(ui, "Other administrators", |ui| {
                         for o in &r.other_admins {
                             ui.label(o);
                         }
@@ -106,36 +107,25 @@ impl App {
         match &self.devices {
             Some(Err(e)) => error_card(ui, e),
             Some(Ok(r)) => {
-                if r.problems.is_empty() {
-                    crate::widgets::card(ui, |ui| {
-                        ui.label(theme::ok_text("No devices report a problem."));
-                    });
-                }
-                for p in &r.problems {
-                    crate::widgets::card(ui, |ui| {
+                w::card_titled(ui, "Devices with a problem", |ui| {
+                    if r.problems.is_empty() {
                         ui.horizontal(|ui| {
-                            ui.label(RichText::new(&p.name).family(crate::theme::semibold_family()));
-                            ui.label(theme::muted(format!("{}  |  error code {}", p.class, p.code)));
+                            w::badge(ui, St::Ok);
+                            ui.label("No devices report a problem.");
                         });
-                        ui.label(&p.explanation);
+                    }
+                    w::rows(ui, &r.problems, |ui, _, p| {
+                        w::status_row(ui, Some(St::Fix), &p.name, &[&format!("{}  ·  error code {}", p.class, p.code), &p.explanation]);
                     });
-                }
-                crate::widgets::section(ui, "Oldest installed drivers");
-                ui.label(theme::muted("Age alone is not a fault; old drivers are worth a look when a device misbehaves."));
-                crate::widgets::card(ui, |ui| {
-                    egui::Grid::new("drvgrid").num_columns(4).spacing([18.0, 4.0]).striped(true).show(ui, |ui| {
-                        for h in ["Date", "Device", "Version", "Maker"] {
-                            ui.label(theme::muted(h));
-                        }
-                        ui.end_row();
-                        for d in &r.oldest_drivers {
-                            ui.label(&d.date);
-                            ui.label(&d.device);
-                            ui.label(&d.version);
-                            ui.label(theme::muted(&d.maker));
-                            ui.end_row();
-                        }
-                    });
+                });
+                let rows: Vec<Vec<Cell>> = r
+                    .oldest_drivers
+                    .iter()
+                    .map(|d| vec![Cell::text(d.date.clone()), Cell::text(d.device.clone()).strong(), Cell::text(d.version.clone()).mono(), Cell::text(d.maker.clone()).color(theme::MUTED)])
+                    .collect();
+                w::card_titled(ui, "Oldest installed drivers", |ui| {
+                    ui.label(theme::muted("Age alone is not a fault; old drivers are worth a look when a device misbehaves."));
+                    self.table(ui, "drvgrid", &[col("Date"), col_w("Device", 44), col("Version"), col_w("Maker", 30)], &rows, false);
                 });
             }
             None => crate::charts::empty_state(ui, egui_phosphor::regular::USB, "Not checked yet", "Find devices Windows flags with an error and the oldest drivers."),
@@ -150,26 +140,29 @@ impl App {
             Some(Err(e)) => error_card(ui, e),
             Some(Ok(v)) if v.is_empty() => note(ui, "No printers are installed."),
             Some(Ok(v)) => {
-                for p in v {
-                    crate::widgets::card(ui, |ui| {
-                        ui.horizontal(|ui| {
-                            ui.label(RichText::new(&p.name).family(crate::theme::semibold_family()));
-                            if p.is_default {
-                                ui.label(theme::muted("default"));
-                            }
-                            let normal = p.status.eq_ignore_ascii_case("Normal") || p.status.is_empty();
-                            if normal {
-                                ui.label(theme::ok_text(if p.status.is_empty() { "ready" } else { &p.status }));
-                            } else {
-                                ui.label(theme::warn_text(&p.status));
+                w::card_titled(ui, "Printers", |ui| {
+                    w::rows(ui, v, |ui, _, p| {
+                        let normal = p.status.eq_ignore_ascii_case("Normal") || p.status.is_empty();
+                        ui.vertical(|ui| {
+                            ui.spacing_mut().item_spacing.y = 2.0;
+                            w::pill_row(ui, |ui| {
+                                ui.label(theme::semibold(&p.name, theme::T_BODY).color(theme::TEXT));
+                                if normal {
+                                    w::pill(ui, egui_phosphor::regular::CHECK, if p.status.is_empty() { "Ready" } else { &p.status }, theme::OK, theme::OK_BG);
+                                } else {
+                                    w::pill(ui, egui_phosphor::regular::EXCLAMATION_MARK, &p.status, theme::WARN, theme::WARN_BG);
+                                }
+                                if p.is_default {
+                                    w::pill(ui, "", "Default", theme::LINK, theme::SELECTED);
+                                }
+                            });
+                            ui.label(theme::muted(format!("{}  ·  port {}  ·  {} job(s) queued", p.driver, p.port, p.jobs)));
+                            if let Some(a) = &p.advice {
+                                ui.add(egui::Label::new(RichText::new(a).color(theme::TEXT)).wrap());
                             }
                         });
-                        ui.label(theme::muted(format!("{}  |  port {}  |  {} job(s) queued", p.driver, p.port, p.jobs)));
-                        if let Some(a) = &p.advice {
-                            ui.label(a);
-                        }
                     });
-                }
+                });
             }
             None => crate::charts::empty_state(ui, egui_phosphor::regular::PRINTER, "Not listed yet", "Show installed printers, their status and queued jobs."),
         }
@@ -181,10 +174,12 @@ impl App {
                 if self.run_button(ui, "List installed programs") {
                     self.spawn(ctx, "Reading installed programs", |_| Msg::Programs(kitbag_core::software::installed()));
                 }
-                if self.run_button(ui, "Check for updates") {
+                if self.run_button_secondary(ui, "Check for updates") {
                     self.spawn(ctx, "Checking for updates (winget)", |_| Msg::Updates(kitbag_core::software::updates()));
                 }
-                crate::widgets::named(ui.add(egui::TextEdit::singleline(&mut self.software_filter).hint_text("Filter by name...").desired_width(200.0)), "Filter software by name");
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    w::input_w(ui, &mut self.software_filter, "Filter by name", "Filter software by name", 240.0);
+                });
             });
             ui.label(theme::muted("Update check uses winget and can take up to a minute. Kitbag only lists updates; it does not install anything."));
         });
@@ -193,13 +188,13 @@ impl App {
             Some(Err(e)) => error_card(ui, &e),
             Some(Ok(v)) if v.is_empty() => note(ui, "Everything winget knows about is up to date."),
             Some(Ok(v)) => {
-                crate::widgets::section(ui, &format!("Updates available ({})", v.len()));
+
                 let rows: Vec<Vec<Cell>> = v
                     .iter()
                     .filter(|x| f.is_empty() || x.name.to_lowercase().contains(&f))
                     .map(|x| vec![Cell::text(x.name.clone()).strong(), Cell::text(x.current.clone()).color(theme::MUTED), Cell::text(x.available.clone()).color(theme::OK), Cell::text(x.source.clone()).color(theme::MUTED)])
                     .collect();
-                crate::widgets::card(ui, |ui| {
+                w::card_titled(ui, &format!("Updates available ({})", v.len()), |ui| {
                     self.table(ui, "updtable", &[col_w("Program", 44), col("Installed"), col("Available"), col("Source")], &rows, false);
                 });
             }
@@ -209,7 +204,7 @@ impl App {
             Some(Err(e)) => error_card(ui, &e),
             Some(Ok(v)) => {
                 let shown: Vec<_> = v.iter().filter(|p| f.is_empty() || p.name.to_lowercase().contains(&f)).collect();
-                crate::widgets::section(ui, &format!("Installed programs ({} of {})", shown.len(), v.len()));
+                let title = format!("Installed programs ({} of {})", shown.len(), v.len());
                 let rows: Vec<Vec<Cell>> = shown
                     .iter()
                     .map(|p| {
@@ -222,7 +217,7 @@ impl App {
                         ]
                     })
                     .collect();
-                crate::widgets::card(ui, |ui| {
+                w::card_titled(ui, &title, |ui| {
                     self.table(ui, "progtable", &[col_w("Program", 44), col_w("Version", 18), col_w("Publisher", 30), col("Installed"), col("Size")], &rows, false);
                 });
             }
@@ -269,12 +264,13 @@ impl App {
         let running = self.ping_running.load(Ordering::Relaxed);
         crate::widgets::card(ui, |ui| {
             ui.horizontal(|ui| {
-                crate::widgets::named(ui.add_enabled(!running, egui::TextEdit::singleline(&mut self.ping_host).desired_width(260.0)), "Host to ping");
+                let enter = ui.add_enabled_ui(!running, |ui| w::input_mono(ui, &mut self.ping_host, "1.1.1.1", "Host to ping", 280.0)).inner;
+                let go = enter.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
                 if !running {
-                    if ui.button(RichText::new(format!("{}  Start", egui_phosphor::regular::PLAY)).family(crate::theme::semibold_family())).clicked() {
+                    if w::primary(ui, egui_phosphor::regular::PLAY, "Start").clicked() || go {
                         self.start_ping(ctx);
                     }
-                } else if ui.button(RichText::new(format!("{}  Stop", egui_phosphor::regular::X)).family(crate::theme::semibold_family())).clicked() {
+                } else if w::btn(ui, egui_phosphor::regular::STOP, "Stop").clicked() {
                     self.ping_running.store(false, Ordering::Relaxed);
                 }
             });
@@ -296,10 +292,8 @@ impl App {
         };
         crate::widgets::card(ui, |ui| {
             ui.horizontal(|ui| {
-                let (dot, _) = ui.allocate_exact_size(egui::vec2(12.0, 18.0), egui::Sense::hover());
-                ui.painter().circle_filled(dot.center(), 8.0, headline.gamma_multiply(0.25));
-                ui.painter().circle_filled(dot.center(), 4.5, headline);
-                ui.label(RichText::new(&st.verdict).family(crate::theme::semibold_family()));
+                w::badge(ui, if headline == theme::OK { St::Ok } else if headline == theme::WARN { St::Check } else { St::Fix });
+                ui.label(theme::semibold(&st.verdict, theme::T_BODY).color(theme::TEXT));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     ui.label(theme::muted(format!("{} sent, {} lost", st.sent, st.lost)));
                 });
@@ -317,7 +311,7 @@ impl App {
         });
         crate::widgets::card(ui, |ui| {
             ui.horizontal(|ui| {
-                ui.label(RichText::new("Response time").family(crate::theme::semibold_family()));
+                ui.label(theme::card_title("Response time"));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     for (kind, text) in [(2, "Lost packet"), (1, "Average"), (0, "Response")] {
                         ui.label(theme::muted(text));
@@ -338,7 +332,6 @@ impl App {
             let width = ui.available_width();
             let (rect, resp) = ui.allocate_exact_size(egui::vec2(width, 190.0), egui::Sense::hover());
             let painter = ui.painter_at(rect);
-            painter.rect_filled(rect, 6.0, theme::PAGE);
             let plot = egui::Rect::from_min_max(rect.min + egui::vec2(46.0, 14.0), rect.max - egui::vec2(14.0, 26.0));
 
             let shown: Vec<Option<f64>> = samples.iter().rev().take(SLOTS).rev().cloned().collect();
@@ -350,7 +343,7 @@ impl App {
                 .unwrap_or(peak * 1.1);
             let x_at = |slot: usize| plot.left() + plot.width() * slot as f32 / (SLOTS - 1) as f32;
             let y_at = |ms: f64| plot.bottom() - plot.height() * (ms.min(max_ms) / max_ms) as f32;
-            let grid = Color32::from_rgb(0x24, 0x27, 0x2b);
+            let grid = theme::BORDER.gamma_multiply(0.7);
 
             // grid + y labels
             for k in 0..=4 {
@@ -358,13 +351,13 @@ impl App {
                 let y = y_at(ms);
                 let stroke = egui::Stroke::new(1.0_f32, if k == 0 { theme::RAISED } else { grid });
                 painter.line_segment([egui::pos2(plot.left(), y), egui::pos2(plot.right(), y)], stroke);
-                painter.text(egui::pos2(plot.left() - 8.0, y), egui::Align2::RIGHT_CENTER, if k == 4 { format!("{ms:.0} ms") } else { format!("{ms:.0}") }, egui::FontId::proportional(10.0), theme::MUTED);
+                painter.text(egui::pos2(plot.left() - 8.0, y), egui::Align2::RIGHT_CENTER, if k == 4 { format!("{ms:.0} ms") } else { format!("{ms:.0}") }, theme::font(theme::T_LABEL), theme::MUTED);
             }
             // x labels
             for (ago, label) in [(179usize, "3 min ago"), (120, "2 min"), (60, "1 min"), (0, "now")] {
                 let x = x_at(SLOTS - 1 - ago);
                 let align = if ago == 179 { egui::Align2::LEFT_TOP } else if ago == 0 { egui::Align2::RIGHT_TOP } else { egui::Align2::CENTER_TOP };
-                painter.text(egui::pos2(x, plot.bottom() + 8.0), align, label, egui::FontId::proportional(10.0), theme::MUTED);
+                painter.text(egui::pos2(x, plot.bottom() + 8.0), align, label, theme::font(theme::T_LABEL), theme::MUTED);
                 if ago != 0 && ago != 179 {
                     painter.line_segment([egui::pos2(x, plot.top()), egui::pos2(x, plot.bottom())], egui::Stroke::new(1.0_f32, grid));
                 }
@@ -388,8 +381,9 @@ impl App {
 
             // gradient area under the line, then the line itself
             let mut mesh = egui::epaint::Mesh::default();
-            let top = Color32::from_rgba_unmultiplied(0x7f, 0xa6, 0xb8, 70);
-            let bottom = Color32::from_rgba_unmultiplied(0x7f, 0xa6, 0xb8, 0);
+            // 14 % area fill, as on every graph.
+            let top = Color32::from_rgba_unmultiplied(theme::ACCENT.r(), theme::ACCENT.g(), theme::ACCENT.b(), 36);
+            let bottom = top;
             let mut prev: Option<egui::Pos2> = None;
             let mut points: Vec<egui::Pos2> = Vec::new();
             for (i, s) in shown.iter().enumerate() {
@@ -454,16 +448,8 @@ impl App {
                         }
                         None => ("Lost packet   ".to_string() + &when, theme::FIX),
                     };
-                    let galley = painter.layout_no_wrap(text, egui::FontId::proportional(12.0), color);
-                    let size = galley.size() + egui::vec2(16.0, 10.0);
-                    let mut left = x + 12.0;
-                    if left + size.x > rect.right() - 4.0 {
-                        left = x - 12.0 - size.x;
-                    }
-                    let tip = egui::Rect::from_min_size(egui::pos2(left, (plot.top() + 6.0).min(rect.bottom() - size.y)), size);
-                    painter.rect_filled(tip, 5.0, theme::CARD);
-                    painter.rect_stroke(tip, 5.0, egui::Stroke::new(1.0_f32, theme::BORDER));
-                    painter.galley(tip.min + egui::vec2(8.0, 5.0), galley, color);
+                    let _ = color;
+                    w::hover_note(&painter, plot, x, &text);
                 }
             }
         });

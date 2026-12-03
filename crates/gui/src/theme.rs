@@ -2,7 +2,6 @@
 //! Pages and widgets use these names; no page hardcodes a colour, size or radius.
 
 use eframe::egui::{self, Color32, FontFamily, FontId, RichText, Stroke};
-use kitbag_core::disk::Level;
 
 // ---- colours ----
 pub const PAGE: Color32 = Color32::from_rgb(0x0F, 0x11, 0x15); // window background, text inputs
@@ -244,13 +243,6 @@ pub fn bad_text(t: impl Into<String>) -> RichText {
     RichText::new(t.into()).color(FIX)
 }
 
-pub fn level_color(l: Level) -> Color32 {
-    match l {
-        Level::Ok => OK,
-        Level::Warn => WARN,
-        Level::Critical => FIX,
-    }
-}
 
 /// Usage bar colour: accent below 80 %, amber from 80 %, red from 95 %.
 pub fn usage_color(frac: f32) -> Color32 {
