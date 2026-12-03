@@ -722,8 +722,14 @@ mod tests {
         fs::create_dir_all(target.parent().unwrap()).unwrap();
         fs::copy(&sleep, &target).unwrap();
         let mut child = std::process::Command::new(&target).arg("5").spawn().unwrap();
-        std::thread::sleep(Duration::from_millis(300));
-        let found = others_running(d.path());
+        let mut found = Vec::new();
+        for _ in 0..50 {
+            std::thread::sleep(Duration::from_millis(100));
+            found = others_running(d.path());
+            if !found.is_empty() {
+                break;
+            }
+        }
         let _ = child.kill();
         let _ = child.wait();
         assert_eq!(found.len(), 1, "{found:?}");

@@ -209,6 +209,10 @@ mod tests {
         std::fs::write(&sig, testkit::sign(&k, b"MSI-BYTES", "kitbag version=0.6.0 asset=kitbag-0.6.0-x64.msi")).unwrap();
         let (bytes, _f) = load_and_verify(&msi, &sig, "0.6.0", "0.5.2", &key).unwrap();
         assert_eq!(bytes, b"MSI-BYTES");
+        // While the helper holds the file, it cannot be swapped at all (Windows: deny-write sharing).
+        #[cfg(windows)]
+        assert!(std::fs::write(&msi, b"EVIL").is_err(), "the held installer must not be writable");
+        drop(_f);
         // Swapped for something else between download and install: refused.
         std::fs::write(&msi, b"EVIL").unwrap();
         assert!(load_and_verify(&msi, &sig, "0.6.0", "0.5.2", &key).is_err());
