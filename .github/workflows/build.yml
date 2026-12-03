@@ -226,9 +226,6 @@ jobs:
           ./scripts/test-msi-upgrade.ps1 -Kb target-ut/debug/kb.exe -Signer target-ut/debug/kitbag-sign.exe -Version $ver @tools
       - name: Package
         shell: pwsh
-        env:
-          MINISIGN_KEY: ${{ secrets.MINISIGN_KEY }}
-          MINISIGN_PASSWORD: ${{ secrets.MINISIGN_PASSWORD }}
         run: |
           # Version comes from the tag (v0.2.0 -> 0.2.0) on release builds, else from Cargo.toml.
           $cargo = [regex]::Match((Get-Content Cargo.toml -Raw), 'version\s*=\s*"([^"]+)"').Groups[1].Value
@@ -304,6 +301,8 @@ jobs:
           "RELEASE_TAG=v$ver" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MINISIGN_KEY: ${{ secrets.MINISIGN_KEY }}
+          MINISIGN_PASSWORD: ${{ secrets.MINISIGN_PASSWORD }}
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ env.ZIP_NAME }}
