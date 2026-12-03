@@ -222,8 +222,9 @@ jobs:
           $cargo = [regex]::Match((Get-Content Cargo.toml -Raw), 'version\s*=\s*"([^"]+)"').Groups[1].Value
           $ver = if ($env:GITHUB_REF -like 'refs/tags/v*') { $env:GITHUB_REF_NAME.TrimStart('v') } else { $cargo }
           if ($ver -notmatch '^\d+\.\d+\.\d+$') { Write-Host "::warning::no MSI for version $ver"; exit 0 }
-          $tools = if ($env:SMARTCTL -eq '1') { @('-Tools', 'tools-bundle') } else { @() }
-          ./scripts/test-msi-upgrade.ps1 -Kb target-ut/debug/kb.exe -Signer target-ut/debug/kitbag-sign.exe -Version $ver @tools
+          $extra = @{}
+          if ($env:SMARTCTL -eq '1') { $extra.Tools = 'tools-bundle' }
+          ./scripts/test-msi-upgrade.ps1 -Kb target-ut/debug/kb.exe -Signer target-ut/debug/kitbag-sign.exe -Version $ver @extra
       - name: Package
         shell: pwsh
         run: |
