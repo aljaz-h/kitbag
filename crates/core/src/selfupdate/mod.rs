@@ -9,6 +9,7 @@
 //! * Portable copies are replaced file by file with a backup and a journal (`apply`); installed
 //!   copies (MSI) are updated by running the verified installer (`msi`).
 
+pub mod apply;
 pub mod extract;
 pub mod verify;
 
@@ -46,7 +47,7 @@ pub fn url_allowed(u: &str) -> bool {
 
 /// Organisation policy: when update checks are off, installing is off too.
 pub fn allowed() -> Result<(), String> {
-    allowed_with(&policy::current())
+    allowed_with(policy::current())
 }
 
 pub fn allowed_with(p: &policy::Policy) -> Result<(), String> {
