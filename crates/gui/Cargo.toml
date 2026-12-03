@@ -13,7 +13,7 @@ winresource = "0.1"
 
 [dependencies]
 kitbag-core = { path = "../core" }
-eframe = "0.30"
+eframe = "0.37"
 serde_json.workspace = true
 egui-phosphor = "0.8"
 
