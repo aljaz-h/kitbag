@@ -219,3 +219,5 @@ finally {
   if ($srv) { Stop-Process $srv -Force -ErrorAction SilentlyContinue }
   Get-Process ping -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$root*" } | Stop-Process -Force -ErrorAction SilentlyContinue
 }
+
+exit 0

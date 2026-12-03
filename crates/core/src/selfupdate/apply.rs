@@ -355,13 +355,13 @@ pub fn apply(app: &Path, from: &str, to: &str, items: &[Item], hooks: Hooks) -> 
             let rb = rollback(app);
             let busy = matches!(e.kind(), io::ErrorKind::PermissionDenied) || e.raw_os_error() == Some(32) || e.raw_os_error() == Some(5);
             let tail = match rb {
-                Ok(()) => "The previous version was restored.".to_string(),
-                Err(re) => format!("Restoring the previous version also failed ({re}); see the recovery steps in the guide."),
+                Ok(()) => "The previous version was restored".to_string(),
+                Err(re) => format!("Restoring the previous version also failed ({re}); see the recovery steps in the guide"),
             };
             if busy && e.to_string() != "injected failure" {
                 Err(ApplyError::InUse(vec![format!("{file} ({e}). {tail}")]))
             } else {
-                Err(ApplyError::Failed(format!("could not replace {file}: {e}. {tail}")))
+                Err(ApplyError::Failed(format!("could not replace {file}: {e}. {tail}.")))
             }
         }
     }
