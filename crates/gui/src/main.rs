@@ -788,7 +788,7 @@ impl App {
         let mut goto: Option<Page> = None;
         egui::SidePanel::left("nav")
             .resizable(false)
-            .exact_width(256.0)
+            .exact_width((ctx.screen_rect().width() * 0.32).clamp(200.0, 256.0))
             .frame(egui::Frame::none().fill(theme::SIDEBAR).inner_margin(egui::Margin::same(12.0)))
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
@@ -812,9 +812,10 @@ impl App {
                 ui.add_space(8.0);
 
                 // Left-aligned nav row with a subtle highlight (painted by hand so text aligns left).
+                // Same size for every row; `indent` pushes tools in under their category.
                 let nav_button = |ui: &mut egui::Ui, selected: bool, icon: &str, label: &str| -> bool {
                     let (rect, resp) =
-                        ui.allocate_exact_size(egui::vec2(ui.available_width(), 33.0), egui::Sense::click());
+                        ui.allocate_exact_size(egui::vec2(ui.available_width(), 30.0), egui::Sense::click());
                     if ui.is_rect_visible(rect) {
                         let bg = if selected {
                             egui::Color32::from_rgb(0x3b, 0x55, 0x63)
@@ -824,19 +825,19 @@ impl App {
                             egui::Color32::TRANSPARENT
                         };
                         ui.painter().rect_filled(rect, 5.0, bg);
-                        let color = if selected { theme::TEXT } else { egui::Color32::from_rgb(0xb4, 0xba, 0xc1) };
+                        let color = if selected { egui::Color32::WHITE } else { theme::TEXT };
                         ui.painter().text(
-                            rect.left_center() + egui::vec2(10.0, 0.0),
+                            rect.left_center() + egui::vec2(8.0, 0.0),
                             egui::Align2::LEFT_CENTER,
                             icon,
-                            egui::FontId::proportional(19.0),
-                            if selected { theme::ACCENT } else { theme::MUTED },
+                            egui::FontId::proportional(17.0),
+                            if selected { egui::Color32::WHITE } else { theme::ACCENT },
                         );
                         ui.painter().text(
-                            rect.left_center() + egui::vec2(38.0, 0.0),
+                            rect.left_center() + egui::vec2(34.0, 0.0),
                             egui::Align2::LEFT_CENTER,
                             label,
-                            egui::FontId::proportional(16.0),
+                            egui::FontId::proportional(15.0),
                             color,
                         );
                     }
@@ -845,6 +846,10 @@ impl App {
                         ui.painter().rect_stroke(rect.shrink(1.0), 5.0, egui::Stroke::new(2.0_f32, theme::ACCENT));
                     }
                     resp.clicked()
+                };
+                // Group headings (Favourites, Recent and the categories) share one look.
+                let group_title = |icon: &str, name: &str, color: egui::Color32| {
+                    RichText::new(format!("{}  {}", icon, name)).size(15.0).strong().color(color)
                 };
 
                 let filter = self.nav_filter.trim().to_lowercase();
@@ -871,7 +876,7 @@ impl App {
                     let favs: Vec<Page> = self.settings.favourites.iter().filter_map(|id| Page::from_id(id)).collect();
                     if !favs.is_empty() {
                         ui.add_space(6.0);
-                        ui.label(RichText::new(format!("{}  FAVOURITES", egui_phosphor::regular::STAR)).size(12.5).strong().color(theme::WARN));
+                        ui.label(group_title(egui_phosphor::regular::STAR, "Favourites", theme::WARN));
                         for page in &favs {
                             if nav_button(ui, current == *page, page.icon(), page.title()) {
                                 goto = Some(*page);
@@ -888,7 +893,7 @@ impl App {
                         .collect();
                     if !recents.is_empty() {
                         ui.add_space(6.0);
-                        ui.label(RichText::new(format!("{}  RECENT", egui_phosphor::regular::CLOCK_COUNTER_CLOCKWISE)).size(12.5).strong().color(theme::MUTED));
+                        ui.label(group_title(egui_phosphor::regular::CLOCK_COUNTER_CLOCKWISE, "Recent", theme::MUTED));
                         for page in &recents {
                             if nav_button(ui, current == *page, page.icon(), page.title()) {
                                 goto = Some(*page);
@@ -898,7 +903,7 @@ impl App {
                     ui.add_space(6.0);
                     for cat in Category::ALL {
                         let open = self.open_cat == Some(cat);
-                        let title = RichText::new(format!("{}  {}", cat.icon(), cat.name().to_uppercase())).size(12.5).strong().color(theme::MUTED);
+                        let title = group_title(cat.icon(), cat.name(), theme::TEXT);
                         let resp = egui::CollapsingHeader::new(title)
                             .id_salt(cat.name())
                             .open(Some(open))

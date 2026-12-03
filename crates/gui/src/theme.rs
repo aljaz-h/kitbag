@@ -9,8 +9,8 @@ pub const SIDEBAR: Color32 = Color32::from_rgb(0x16, 0x18, 0x1a);
 pub const PANEL: Color32 = Color32::from_rgb(0x23, 0x26, 0x2a); // cards
 pub const PANEL_HI: Color32 = Color32::from_rgb(0x2c, 0x30, 0x35); // hover / inputs
 pub const BORDER: Color32 = Color32::from_rgb(0x3a, 0x3f, 0x45);
-pub const TEXT: Color32 = Color32::from_rgb(0xd6, 0xd9, 0xdd);
-pub const MUTED: Color32 = Color32::from_rgb(0x8b, 0x92, 0x9a);
+pub const TEXT: Color32 = Color32::from_rgb(0xe3, 0xe6, 0xea);
+pub const MUTED: Color32 = Color32::from_rgb(0xa9, 0xb0, 0xb8); // secondary text, >= 6:1 on every surface
 pub const ACCENT: Color32 = Color32::from_rgb(0x7f, 0xa6, 0xb8);
 pub const OK: Color32 = Color32::from_rgb(0x7f, 0xb6, 0x85);
 pub const WARN: Color32 = Color32::from_rgb(0xd9, 0xb3, 0x65);
@@ -24,10 +24,13 @@ pub fn apply(ctx: &egui::Context, high_contrast: bool, reduce_motion: bool) {
     // Don't force one colour on all text (that would also colour placeholder hints);
     // set per-state text colours and a dedicated "weak" colour for hints instead.
     v.override_text_color = None;
+    // egui greys hints and disabled text by blending text towards this colour; the default is
+    // nearly the background, which made them hard to read. A mid grey keeps them readable.
+    v.widgets.noninteractive.weak_bg_fill = Color32::from_rgb(0x58, 0x5e, 0x65);
     v.widgets.noninteractive.fg_stroke = Stroke::new(1.0_f32, TEXT);
     v.widgets.inactive.fg_stroke = Stroke::new(1.0_f32, TEXT);
-    v.widgets.hovered.fg_stroke = Stroke::new(1.0_f32, Color32::from_rgb(0xee, 0xf0, 0xf2));
-    v.widgets.active.fg_stroke = Stroke::new(1.0_f32, Color32::from_rgb(0xee, 0xf0, 0xf2));
+    v.widgets.hovered.fg_stroke = Stroke::new(1.0_f32, Color32::WHITE);
+    v.widgets.active.fg_stroke = Stroke::new(1.0_f32, Color32::WHITE);
     v.panel_fill = BG;
     v.window_fill = PANEL;
     v.extreme_bg_color = Color32::from_rgb(0x14, 0x16, 0x18); // text inputs
@@ -74,6 +77,17 @@ pub fn apply(ctx: &egui::Context, high_contrast: bool, reduce_motion: bool) {
     ctx.set_visuals(v);
 
     ctx.style_mut(|s| {
+        // One type scale for the whole app (points; they grow with the Windows scale setting and
+        // the text-size slider). Small must stay readable: egui's default of 9 pt is not.
+        use egui::{FontFamily::{Monospace, Proportional}, FontId, TextStyle};
+        s.text_styles = [
+            (TextStyle::Heading, FontId::new(22.0, Proportional)),
+            (TextStyle::Body, FontId::new(15.0, Proportional)),
+            (TextStyle::Button, FontId::new(15.0, Proportional)),
+            (TextStyle::Small, FontId::new(13.0, Proportional)),
+            (TextStyle::Monospace, FontId::new(14.0, Monospace)),
+        ]
+        .into();
         s.spacing.item_spacing = egui::vec2(8.0, 7.0);
         s.spacing.button_padding = egui::vec2(12.0, 5.0);
         s.spacing.interact_size.y = 26.0;
