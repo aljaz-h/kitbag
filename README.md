@@ -135,7 +135,7 @@ The desktop app groups everything in a sidebar (only the group you are working i
 
 Windows SmartScreen may warn about an unknown publisher because the program is not code-signed. Choose **More info**, then **Run anyway**.
 
-**Updating.** From the first signed release on, the update card in the app has **Update now**: it downloads the new version, checks its signature, and replaces the program (portable copies swap files in place and keep your settings and policy; MSI installs run the new installer after the Windows administrator prompt). Releases up to 0.5.2 are not signed, so the first signed release must be installed by hand once. If an update is ever interrupted, the next start puts the old version back; see [docs/RECOVERY.md](docs/RECOVERY.md).
+**Updating.** From the first signed release on, the update card in the app has **Update now**: it downloads the new version, checks its signature, and replaces the program (portable copies swap files in place and keep your settings and policy; MSI installs run the new installer after the Windows administrator prompt). Releases up to 0.5.2 are not signed, so 0.6.0 (the first signed release) must be installed by hand once. If an update is ever interrupted, the next start puts the old version back; see [docs/RECOVERY.md](docs/RECOVERY.md).
 
 Every change is built and tested on a real Windows machine by [GitHub Actions](https://github.com/aljaz-h/kitbag/actions); the same zip is available there as a build artifact.
 

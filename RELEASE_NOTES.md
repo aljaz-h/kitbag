@@ -1,4 +1,4 @@
-## Next release - in-app updates (rename this heading when releasing)
+## Kitbag 0.6.0 - in-app updates and a new look
 
 ### What's new
 - **Update now**: the update card downloads the new version, verifies its signature, size and SHA-256, and installs it. Portable copies (USB stick, share) swap files in place and keep your settings, reports, `fixes\`, and any existing policy file. MSI installs download and verify the MSI, then run it after the Windows administrator prompt. A status-bar *Update available* indicator is shown too. `kb update --install` does the same from the terminal; `kb update --recover` undoes an interrupted update.
@@ -6,7 +6,7 @@
 - **Stable file names**: the zip now contains `kitbag.exe` and `kb.exe` (no version in the name). A copy you renamed keeps its name when updated.
 - **New look**: a darker, higher-contrast theme with the Inter and JetBrains Mono fonts (embedded, SIL Open Font License), 44-point buttons and rows, status badges that always carry a word (OK, Check, Fix, Missing, Not checked), and page content centred up to a comfortable width with a 3/2/1-column grid. Home now leads with this PC's details, the worst problem with its fix button, other things to check, passing areas and live usage beside the processor graph. The health check orders areas Fix, Check, OK; services, processes (grouped by program) and start-up programs (missing first) use expandable rows. Right-click a table row to copy it. Saving or copying shows a short confirmation.
 
-### Important: install this release by hand once
+### Important: install 0.6.0 by hand once
 Releases up to 0.5.2 are **not signed**, so they cannot update themselves. Download this release and replace your copy (or run the MSI) once. From then on **Update now** works. Recovery steps are in `docs/RECOVERY.md`.
 
 ## Kitbag 0.5.2 - readability

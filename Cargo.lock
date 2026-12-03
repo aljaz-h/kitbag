@@ -1838,7 +1838,7 @@ checksum = "e2db585e1d738fc771bf08a151420d3ed193d9d895a36df7f6f8a9456b911ddc"
 
 [[package]]
 name = "kitbag-cli"
-version = "0.5.2"
+version = "0.6.0"
 dependencies = [
  "clap",
  "kitbag-core",
@@ -1849,7 +1849,7 @@ dependencies = [
 
 [[package]]
 name = "kitbag-core"
-version = "0.5.2"
+version = "0.6.0"
 dependencies = [
  "image",
  "md5",
@@ -1868,7 +1868,7 @@ dependencies = [
 
 [[package]]
 name = "kitbag-gui"
-version = "0.5.2"
+version = "0.6.0"
 dependencies = [
  "eframe",
  "egui-phosphor",
@@ -1879,7 +1879,7 @@ dependencies = [
 
 [[package]]
 name = "kitbag-sign"
-version = "0.5.2"
+version = "0.6.0"
 dependencies = [
  "minisign",
 ]
