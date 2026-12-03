@@ -64,49 +64,46 @@ impl App {
         let unclean = prev.unclean;
         let count = prev.reports.len();
 
-        egui::Window::new(format!("{}  Kitbag closed unexpectedly last time", ic::WARNING))
-            .collapsible(false)
-            .resizable(false)
-            .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
-            .show(ctx, |ui| {
-                ui.set_max_width(520.0);
+        let closed = crate::widgets::dialog(ctx, "crash-dialog", "Kitbag closed unexpectedly last time", 520.0, |ui| {
+            if have_report {
+                ui.label("A crash report was saved. It stays on this computer; nothing was sent.");
+                if !headline.is_empty() {
+                    ui.add_space(theme::S1);
+                    ui.add(egui::Label::new(theme::semibold(headline, theme::T_BODY).color(theme::FIX)).wrap());
+                }
+                if !at.is_empty() {
+                    ui.label(theme::mono(at).color(theme::MUTED));
+                }
+                if count > 1 {
+                    ui.label(theme::muted(format!("{count} reports are waiting; the newest is shown.")));
+                }
+            } else {
+                ui.add(egui::Label::new("The last session ended without closing properly (a crash, a forced close or a power cut). No details were recorded.").wrap());
+                if unclean > 1 {
+                    ui.label(theme::muted(format!("This happened {unclean} times.")));
+                }
+            }
+            ui.add_space(theme::S3);
+            ui.horizontal_wrapped(|ui| {
+                if crate::widgets::primary(ui, "", "Dismiss").clicked() {
+                    dismiss = true;
+                }
+                if crate::widgets::btn(ui, ic::FOLDER_OPEN, "Show folder").clicked() {
+                    folder = true;
+                }
                 if have_report {
-                    ui.label("A crash report was saved. It stays on this computer; nothing was sent.");
-                    if !headline.is_empty() {
-                        ui.add_space(6.0);
-                        ui.label(RichText::new(headline).family(crate::theme::semibold_family()).color(theme::FIX));
+                    if crate::widgets::btn(ui, ic::COPY, "Copy report").clicked() {
+                        copy = true;
                     }
-                    if !at.is_empty() {
-                        ui.label(theme::muted(at).monospace());
-                    }
-                    if count > 1 {
-                        ui.add_space(4.0);
-                        ui.label(theme::muted(format!("{count} reports are waiting; the newest is shown.")));
-                    }
-                } else {
-                    ui.label("The last session ended without closing properly (a crash, a forced close or a power cut). No details were recorded.");
-                    if unclean > 1 {
-                        ui.label(theme::muted(format!("This happened {unclean} times.")));
+                    if crate::widgets::ghost(ui, ic::GITHUB_LOGO, "Report on GitHub").clicked() {
+                        issue = true;
                     }
                 }
-                ui.add_space(10.0);
-                ui.horizontal_wrapped(|ui| {
-                    if crate::widgets::btn(ui, ic::FOLDER_OPEN, "Show folder").clicked() {
-                        folder = true;
-                    }
-                    if have_report {
-                        if crate::widgets::btn(ui, ic::COPY, "Copy report").clicked() {
-                            copy = true;
-                        }
-                        if crate::widgets::btn(ui, ic::GITHUB_LOGO, "Report on GitHub").clicked() {
-                            issue = true;
-                        }
-                    }
-                    if ui.button("Dismiss").clicked() {
-                        dismiss = true;
-                    }
-                });
             });
+        });
+        if closed {
+            dismiss = true;
+        }
 
         if let Some(prev) = &self.prev_crash {
             if folder {
@@ -133,15 +130,11 @@ impl App {
         let Some((_, msg)) = self.page_error.clone() else { return };
         let mut retry = false;
         let mut folder = false;
+        crate::widgets::issue_row(ui, crate::widgets::Severity::Fix, "This page hit an internal error", "The rest of Kitbag still works. A crash report was saved.", None);
         crate::widgets::card(ui, |ui| {
-            ui.label(RichText::new(format!("{}  This page hit an internal error", ic::WARNING)).family(crate::theme::semibold_family()).color(theme::FIX));
-            ui.add_space(4.0);
-            ui.label(theme::muted(msg).monospace());
-            ui.add_space(6.0);
-            ui.label("The rest of Kitbag still works. A crash report was saved.");
-            ui.add_space(8.0);
+            ui.label(theme::mono(msg).color(theme::MUTED));
             ui.horizontal(|ui| {
-                if crate::widgets::btn(ui, ic::ARROW_CLOCKWISE, "Try again").clicked() {
+                if crate::widgets::primary(ui, ic::ARROW_CLOCKWISE, "Try again").clicked() {
                     retry = true;
                 }
                 if crate::widgets::btn(ui, ic::FOLDER_OPEN, "Show reports").clicked() {
@@ -268,9 +261,10 @@ impl App {
         let mut open_report: Option<PathBuf> = None;
 
         crate::widgets::card(ui, |ui| {
-            ui.label(RichText::new(format!("Kitbag {}", version())).family(crate::theme::semibold_family()));
-            ui.label(theme::muted(format!("Reports and the log are kept in {}", dir.display())).monospace());
-            ui.add_space(6.0);
+            ui.label(theme::card_title(format!("Kitbag {}", version())));
+            ui.label(theme::muted("Reports and the log are kept in"));
+            ui.label(theme::mono(dir.display().to_string()).color(theme::TEXT));
+            ui.add_space(theme::S2);
             ui.horizontal_wrapped(|ui| {
                 if crate::widgets::btn(ui, ic::FOLDER_OPEN, "Open crash folder").clicked() {
                     open_dir = true;
@@ -285,9 +279,8 @@ impl App {
         });
 
         // ---- self-check ----
-        crate::widgets::section(ui, "Self-check");
-        crate::widgets::card(ui, |ui| {
-            ui.horizontal(|ui| {
+        crate::widgets::card_titled(ui, "Self-check", |ui| {
+            ui.horizontal_wrapped(|ui| {
                 if self.run_button(ui, "Check that Kitbag can work here") {
                     self.spawn(ctx, "Running the self-check", |_| crate::Msg::SelfCheck(kitbag_core::selfcheck::run()));
                 }
@@ -298,34 +291,23 @@ impl App {
                     ui.label(theme::muted("Checks administrator rights, PowerShell, folders, the proxy and organisation policy. Works offline."));
                 }
                 Some(list) => {
-                    ui.add_space(6.0);
-                    for c in list {
-                        use kitbag_core::security::Status;
-                        let color = match c.status {
-                            Status::Good => theme::OK,
-                            Status::Warning => theme::WARN,
-                            Status::Bad => theme::FIX,
-                            Status::Unknown => theme::MUTED,
-                        };
-                        ui.horizontal_top(|ui| {
-                            crate::charts::status_dot(ui, color, 14.0);
-                            ui.vertical(|ui| {
-                                ui.label(RichText::new(&c.name).family(crate::theme::semibold_family()));
-                                ui.label(theme::muted(&c.detail));
-                            });
-                        });
-                        ui.add_space(2.0);
-                    }
+                    use kitbag_core::security::Status;
+                    let st = |s: Status| match s {
+                        Status::Good => crate::widgets::Status::Ok,
+                        Status::Warning => crate::widgets::Status::Check,
+                        Status::Bad => crate::widgets::Status::Fix,
+                        Status::Unknown => crate::widgets::Status::NotChecked,
+                    };
+                    crate::widgets::rows(ui, list, |ui, _, c| crate::widgets::status_row(ui, Some(st(c.status)), &c.name, &[&c.detail]));
                 }
             }
         });
 
         // ---- updates ----
-        crate::widgets::section(ui, "Updates");
         let updates_off = pol.updates_disabled() || pol.network_lookups_disabled();
         let mut check_now = false;
         let mut auto = self.settings.check_updates_on_start;
-        crate::widgets::card(ui, |ui| {
+        crate::widgets::card_titled(ui, "Updates", |ui| {
             if updates_off {
                 ui.label(theme::warn_text("The update check is turned off by your organisation."));
             } else {
@@ -333,15 +315,15 @@ impl App {
                     if self.run_button_secondary(ui, "Check for updates") {
                         check_now = true;
                     }
-                    ui.checkbox(&mut auto, "Check when Kitbag starts (once a day)");
+                    crate::widgets::checkbox(ui, &mut auto, "Check when Kitbag starts (once a day)");
                 });
                 ui.label(theme::muted("Kitbag never checks by itself unless you tick the box. A check only reads a small file. Nothing is downloaded until you click Update now."));
             }
             if let Some(last) = &self.settings.last_update_result {
-                ui.add_space(4.0);
+                ui.add_space(theme::S1);
                 ui.label(theme::muted(format!("Last check {}: {last}", kitbag_core::timefmt::display(self.settings.last_update_check))));
             }
-            ui.label(theme::muted(format!("Feed: {}", kitbag_core::update::feed_url())).monospace());
+            ui.label(theme::mono(format!("Feed: {}", kitbag_core::update::feed_url())).color(theme::MUTED));
             match &self.update_status {
                 Some(Ok(kitbag_core::update::Status::Available(i))) => {
                     let i = i.clone();
@@ -365,29 +347,27 @@ impl App {
         }
 
         // ---- network and proxy ----
-        crate::widgets::section(ui, "Internet access");
         let proxy = kitbag_core::http::resolve_proxy();
         let proxy_managed = pol.is_managed(kitbag_core::policy::PROXY_URL);
         let mut save_proxy = false;
-        crate::widgets::card(ui, |ui| {
+        crate::widgets::card_titled(ui, "Internet access", |ui| {
             ui.label(theme::muted("The only internet requests Kitbag makes are the public IP lookup and the update check, each only when you ask."));
-            ui.add_space(4.0);
+            ui.add_space(theme::S1);
             let shown = proxy.url.as_deref().map(kitbag_core::http::redact_proxy).unwrap_or_else(|| "none (direct connection)".into());
             ui.label(RichText::new(format!("Proxy in use: {shown}")).family(crate::theme::semibold_family()));
             ui.label(theme::muted(format!("Source: {}", proxy.source)));
             if let Some(n) = &proxy.note {
                 ui.label(theme::warn_text(n));
             }
-            ui.add_space(4.0);
-            ui.horizontal(|ui| {
-                ui.label(theme::muted("Proxy address"));
-                crate::widgets::named(ui.add_enabled(!proxy_managed, egui::TextEdit::singleline(&mut self.proxy_input).desired_width(320.0).hint_text("http://proxy.example.com:8080")), "Proxy address");
-                if ui.add_enabled(!proxy_managed, egui::Button::new("Save")).clicked() {
-                    save_proxy = true;
-                }
-                if proxy_managed {
-                    ui.label(theme::muted("Set by your organisation"));
-                }
+            ui.add_space(theme::S1);
+            crate::widgets::field_label(ui, if proxy_managed { "Proxy address (set by your organisation)" } else { "Proxy address" });
+            ui.add_enabled_ui(!proxy_managed, |ui| {
+                ui.horizontal(|ui| {
+                    crate::widgets::input_mono(ui, &mut self.proxy_input, "http://proxy.example.com:8080", "Proxy address", ui.available_width().min(420.0));
+                    if crate::widgets::btn(ui, ic::FLOPPY_DISK, "Save").clicked() {
+                        save_proxy = true;
+                    }
+                });
             });
         });
         if save_proxy {
@@ -400,27 +380,21 @@ impl App {
         }
 
         // ---- policy ----
-        crate::widgets::section(ui, "Organisation policy");
-        crate::widgets::card(ui, |ui| {
+        crate::widgets::card_titled(ui, "Organisation policy", |ui| {
             if !pol.any() {
                 ui.label(theme::muted("No policy is set. IT can manage Kitbag with Group Policy or a kitbag-policy.json file next to the program."));
             }
-            for (k, v, src) in pol.describe() {
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new(k).family(crate::theme::semibold_family()));
-                    ui.label(v);
-                    ui.label(theme::muted(format!("({src})")));
-                });
-            }
+            let rows: Vec<(String, String)> = pol.describe().into_iter().map(|(k, v, src)| (k.to_string(), format!("{v}  ({src})"))).collect();
+            let kv: Vec<(&str, String)> = rows.iter().map(|(k, v)| (k.as_str(), v.clone())).collect();
+            crate::widgets::kv_list(ui, &kv);
         });
 
         // ---- audit log ----
-        crate::widgets::section(ui, "Audit log");
         let audit_path = kitbag_core::audit::audit_file();
         let mut verify = false;
-        crate::widgets::card(ui, |ui| {
+        crate::widgets::card_titled(ui, "Audit log", |ui| {
             ui.label(theme::muted("Everything Kitbag changes (fixes, cleanup, blocked attempts) is written here with the user name. Each entry is chained to the one before it."));
-            ui.label(theme::muted(audit_path.display().to_string()).monospace());
+            ui.label(theme::mono(audit_path.display().to_string()).color(theme::MUTED));
             ui.horizontal(|ui| {
                 if crate::widgets::btn(ui, ic::SEAL_CHECK, "Verify the log").clicked() {
                     verify = true;
@@ -445,8 +419,12 @@ impl App {
             if recent.is_empty() {
                 ui.label(theme::muted("No entries yet."));
             }
-            for e in recent {
-                ui.label(RichText::new(format!("{}  {}  {}: {} -> {}", e.time, e.user, e.action, e.detail, e.result)).monospace().size(11.5));
+            if !recent.is_empty() {
+                let text = recent.iter().map(|e| format!("{}  {}  {}: {} -> {}", e.time, e.user, e.action, e.detail, e.result)).collect::<Vec<_>>().join("\n");
+                egui::Frame::none().fill(theme::OUTPUT).stroke(egui::Stroke::new(1.0_f32, theme::BORDER)).rounding(theme::R_CONTROL).inner_margin(theme::S3).show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.add(egui::Label::new(theme::mono(text).color(theme::TEXT)).selectable(true).wrap());
+                });
             }
         });
         if verify {
@@ -454,19 +432,20 @@ impl App {
         }
 
         // ---- crash reports ----
-        crate::widgets::section(ui, "Crash reports");
         if all.is_empty() {
-            crate::charts::empty_state(ui, ic::CHECK_CIRCLE, "No crashes recorded", "If Kitbag ever stops unexpectedly, the report will be listed here.");
+            crate::widgets::card_titled(ui, "Crash reports", |ui| {
+                crate::charts::empty_state(ui, ic::CHECK_CIRCLE, "No crashes recorded", "If Kitbag ever stops unexpectedly, the report will be listed here.");
+            });
         } else {
-            crate::widgets::card(ui, |ui| {
+            crate::widgets::card_titled(ui, "Crash reports", |ui| {
                 for p in all.iter().take(12) {
                     let name = p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
                     let new = reports.contains(p);
                     ui.horizontal(|ui| {
                         if new {
-                            ui.label(theme::bad_text(ic::DOT_OUTLINE));
+                            crate::widgets::pill(ui, "", "New", theme::FIX, theme::FIX_BG);
                         }
-                        if ui.link(name).clicked() {
+                        if crate::widgets::button_compact(ui, crate::widgets::Kind::Ghost, "", &name).clicked() {
                             open_report = Some(p.clone());
                         }
                     });
@@ -474,14 +453,16 @@ impl App {
             });
         }
 
-        crate::widgets::section(ui, "Recent activity");
-        crate::widgets::card(ui, |ui| {
+        crate::widgets::card_titled(ui, "Recent activity", |ui| {
             let lines = crash::recent_log(12);
             if lines.is_empty() {
                 ui.label(theme::muted("Nothing logged in this session yet."));
             }
-            for l in lines {
-                ui.label(RichText::new(l).monospace().size(11.5));
+            if !lines.is_empty() {
+                egui::Frame::none().fill(theme::OUTPUT).stroke(egui::Stroke::new(1.0_f32, theme::BORDER)).rounding(theme::R_CONTROL).inner_margin(theme::S3).show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.add(egui::Label::new(theme::mono(lines.join("\n")).color(theme::TEXT)).selectable(true).wrap());
+                });
             }
         });
 
@@ -490,7 +471,8 @@ impl App {
         }
         if copy {
             ctx.copy_text(self.diagnostics_text());
-            self.status = "Diagnostics copied".into();
+            let until = ctx.input(|i| i.time) + 3.5;
+            self.toasts.push(crate::widgets::Toast { ok: true, text: "Diagnostics copied".into(), until });
         }
         if issue {
             platform::open_url(&crash::issue_url("Issue in Kitbag", &self.diagnostics_text()));

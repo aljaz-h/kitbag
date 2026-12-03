@@ -298,7 +298,7 @@ impl App {
                     ui.label(theme::muted(format!("{} sent, {} lost", st.sent, st.lost)));
                 });
             });
-            ui.add_space(8.0);
+            ui.add_space(theme::S2);
             let ms = |v: Option<f64>| v.map(|x| format!("{x:.0}")).unwrap_or("-".into());
             let tiles: [(&str, String, &str, Color32); 5] = [
                 ("AVERAGE", ms(st.avg_ms), "ms", st.avg_ms.map(&lat_color).unwrap_or(theme::MUTED)),
@@ -322,11 +322,11 @@ impl App {
                             1 => p.line_segment([r.left_center(), r.right_center()], egui::Stroke::new(1.2_f32, theme::MUTED)),
                             _ => p.circle_filled(r.center(), 3.5, theme::FIX),
                         };
-                        ui.add_space(6.0);
+                        ui.add_space(theme::S2);
                     }
                 });
             });
-            ui.add_space(4.0);
+            ui.add_space(theme::S1);
 
             const SLOTS: usize = 180; // 3 minutes at one ping a second
             let width = ui.available_width();

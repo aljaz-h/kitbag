@@ -186,7 +186,7 @@ impl App {
                     ("LISTENING PORTS", v.len().to_string(), "", theme::TEXT),
                     ("OPEN TO THE NETWORK", exposed.to_string(), "", if exposed > 0 { theme::WARN } else { theme::OK }),
                 ]);
-                ui.add_space(6.0);
+                ui.add_space(theme::S2);
                 let rows: Vec<Vec<Cell>> = v
                     .iter()
                     .map(|l| {
@@ -407,7 +407,7 @@ impl App {
                     ("THREADS", threads.to_string(), "", theme::TEXT),
                     ("GRAPHICS", h.gpus.len().to_string(), "", theme::TEXT),
                 ]);
-                ui.add_space(8.0);
+                ui.add_space(theme::S2);
                 crate::charts::info_card(ui, "hwsys", egui_phosphor::regular::CIRCUITRY, "System", &[
                     (egui_phosphor::regular::HARD_DRIVES, "BIOS", h.bios.clone()),
                     (egui_phosphor::regular::CIRCUITRY, "Motherboard", h.board.clone()),
@@ -415,24 +415,24 @@ impl App {
                     (egui_phosphor::regular::CALENDAR, "Installed on", h.os_installed.clone()),
                 ]);
                 if !h.cpus.is_empty() {
-                    crate::widgets::section(ui, "Processor");
-                    for c in &h.cpus {
-                        crate::charts::device_card(ui, egui_phosphor::regular::CPU, theme::ACCENT, &c.name, &format!("{} cores, {} threads", c.cores, c.threads), &[]);
-                    }
+                    crate::widgets::card_titled(ui, "Processor", |ui| {
+                        crate::widgets::rows(ui, &h.cpus, |ui, _, c| crate::widgets::status_row(ui, None, &c.name, &[&format!("{} cores, {} threads", c.cores, c.threads)]));
+                    });
                 }
                 if !h.memory.is_empty() {
-                    crate::widgets::section(ui, "Memory modules");
-                    for m in &h.memory {
-                        let size = kitbag_core::system::human_bytes(m.bytes);
-                        let speed = m.mhz.map(|x| format!("{x} MHz")).unwrap_or_default();
-                        crate::charts::device_card(ui, egui_phosphor::regular::MEMORY, theme::WARN, &format!("{}   {}", size, speed).trim().to_string(), &m.slot, &[("Maker", m.maker.clone()), ("Part number", m.part.clone())]);
-                    }
+                    crate::widgets::card_titled(ui, "Memory modules", |ui| {
+                        crate::widgets::rows(ui, &h.memory, |ui, _, m| {
+                            let size = kitbag_core::system::human_bytes(m.bytes);
+                            let speed = m.mhz.map(|x| format!("  ·  {x} MHz")).unwrap_or_default();
+                            let detail = [m.slot.clone(), m.maker.clone(), if m.part.trim().is_empty() { String::new() } else { format!("part {}", m.part.trim()) }].into_iter().filter(|x| !x.trim().is_empty()).collect::<Vec<_>>().join("  ·  ");
+                            crate::widgets::status_row(ui, None, &format!("{size}{speed}"), &[&detail]);
+                        });
+                    });
                 }
                 if !h.gpus.is_empty() {
-                    crate::widgets::section(ui, "Graphics");
-                    for g in &h.gpus {
-                        crate::charts::device_card(ui, egui_phosphor::regular::GRAPHICS_CARD, theme::OK, &g.name, "", &[("Driver", g.driver.clone())]);
-                    }
+                    crate::widgets::card_titled(ui, "Graphics", |ui| {
+                        crate::widgets::rows(ui, &h.gpus, |ui, _, g| crate::widgets::status_row(ui, None, &g.name, &[&format!("Driver {}", g.driver)]));
+                    });
                 }
             }
             None => crate::charts::empty_state(ui, egui_phosphor::regular::DESKTOP_TOWER, "Not read yet", "Read the model, serial number, BIOS, processor, memory and graphics."),

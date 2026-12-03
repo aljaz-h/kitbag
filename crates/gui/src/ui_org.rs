@@ -61,9 +61,8 @@ impl App {
             return false;
         }
         let by = policy::current().source(policy::READ_ONLY).unwrap_or("policy").to_string();
-        crate::widgets::card(ui, |ui| {
-            ui.label(theme::warn_text(format!("{}  Read-only mode is on ({by}). Changes are blocked; looking is still allowed.", ic::LOCK)));
-        });
+        crate::widgets::issue_row(ui, crate::widgets::Severity::Check, &format!("Read-only mode is on ({by})"), "Changes are blocked; looking is still allowed.", None);
+        ui.add_space(theme::GAP - ui.spacing().item_spacing.y);
         true
     }
 
@@ -75,7 +74,7 @@ impl App {
                     let path = (!self.baseline_path.trim().is_empty() && !managed).then(|| std::path::PathBuf::from(self.baseline_path.trim()));
                     self.spawn(ctx, "Checking against the baseline", move |_| Msg::Compliance(kitbag_core::compliance::run(path.as_deref())));
                 }
-                if ui.add_enabled(!self.busy, egui::Button::new(format!("{}  Check baseline file", ic::CHECK))).clicked() {
+                if self.run_button_secondary(ui, "Check baseline file") {
                     let path = (!self.baseline_path.trim().is_empty()).then(|| std::path::PathBuf::from(self.baseline_path.trim()));
                     self.status = match kitbag_core::compliance::load_baseline(path.as_deref()) {
                         Ok((b, src)) => format!("Baseline \"{}\" from {src} is valid ({} rules).", b.name, b.rules.len()),
@@ -83,24 +82,14 @@ impl App {
                     };
                 }
             });
-            ui.add_space(4.0);
-            ui.horizontal(|ui| {
-                ui.label(theme::muted("Baseline file (optional)"));
-                crate::widgets::named(ui.add_enabled(!managed, egui::TextEdit::singleline(&mut self.baseline_path).desired_width(360.0).hint_text("built-in \"Kitbag standard\"")), "Baseline file path");
-                if managed {
-                    ui.label(theme::muted("Set by your organisation"));
-                }
+            crate::widgets::field_label(ui, if managed { "Baseline file (set by your organisation)" } else { "Baseline file (optional)" });
+            ui.add_enabled_ui(!managed, |ui| {
+                crate::widgets::input_mono(ui, &mut self.baseline_path, "built-in \"Kitbag standard\"", "Baseline file path", ui.available_width().min(520.0));
             });
             ui.label(theme::muted("Unknown means Kitbag could not measure something (often because it needs administrator rights). It is never counted as a failure."));
         });
-        if self.is_admin || !cfg!(windows) {
-        } else {
-            crate::widgets::card(ui, |ui| {
-                ui.horizontal(|ui| {
-                    ui.label(theme::muted(format!("{}  BitLocker, TPM and a few other checks need administrator rights.", ic::INFO)));
-                    self.admin_button(ui, ctx);
-                });
-            });
+        if cfg!(windows) && !self.is_admin && crate::widgets::admin_banner(ui, "BitLocker, TPM and a few other checks need administrator rights.") {
+            self.restart_as_admin(ctx);
         }
 
         match self.compliance.clone() {
@@ -114,9 +103,9 @@ impl App {
                     ("COULD NOT CHECK", c.unknown.to_string(), "", if c.unknown > 0 { theme::WARN } else { theme::OK }),
                     ("NOT APPLICABLE", c.not_applicable.to_string(), "", theme::MUTED),
                 ]);
-                ui.add_space(4.0);
+                ui.add_space(theme::S1);
                 ui.label(theme::muted(format!("Baseline: {} ({}). Checked {}.", r.baseline, r.baseline_source, r.time)));
-                ui.add_space(6.0);
+                ui.add_space(theme::S2);
                 let rows: Vec<Vec<Cell>> = r
                     .results
                     .iter()
@@ -130,8 +119,7 @@ impl App {
                         ]
                     })
                     .collect();
-                crate::widgets::section(ui, "Rules");
-                crate::widgets::card(ui, |ui| {
+                crate::widgets::card_titled(ui, "Rules", |ui| {
                     self.table(ui, "compliance_rules", &[col("Result"), col("Severity"), col_w("Rule", 52), col_w("Measured", 60)], &rows, true);
                 });
                 let fact_rows: Vec<Vec<Cell>> = r
@@ -146,11 +134,10 @@ impl App {
                         vec![Cell::text(f.label.clone()).strong(), Cell::text(f.shown()), Cell::chip(label, color)]
                     })
                     .collect();
-                crate::widgets::section(ui, "Everything that was measured");
-                crate::widgets::card(ui, |ui| {
+                crate::widgets::card_titled(ui, "Everything that was measured", |ui| {
                     self.table(ui, "compliance_facts", &[col_w("What", 52), col_w("Value", 70), col("State")], &fact_rows, false);
                 });
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     if crate::widgets::btn(ui, ic::FLOPPY_DISK, "Save JSON copy").clicked() {
                         let dir = kitbag_core::export::reports_dir();
                         let file = dir.join(r.file_name());

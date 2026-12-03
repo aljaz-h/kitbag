@@ -5,7 +5,7 @@ use crate::charts::{empty_state, tile_row};
 use crate::pages::Page;
 use crate::table::{col, col_w, Cell, SortKey};
 use crate::{theme, App, Msg};
-use eframe::egui::{self, RichText};
+use eframe::egui;
 use egui_phosphor::regular as ic;
 use kitbag_core::healthreport::{Health, HealthReport, HealthSection};
 use kitbag_core::hosts::HostKind;
@@ -158,7 +158,7 @@ impl App {
                     let all = self.tasks_all;
                     self.spawn(ctx, "Reading scheduled tasks", move |_| Msg::Tasks(kitbag_core::tasks::list(all)));
                 }
-                ui.checkbox(&mut self.tasks_all, "Include Microsoft's own tasks (slower)");
+                crate::widgets::checkbox(ui, &mut self.tasks_all, "Include Microsoft's own tasks (slower)");
             });
             ui.label(theme::muted("Leftover or unwanted tasks usually live outside Microsoft's folder, so those are shown by default."));
         });
@@ -175,7 +175,7 @@ impl App {
                     ("LOOK ODD", sus.to_string(), "", if sus > 0 { theme::WARN } else { theme::OK }),
                     ("DISABLED", off.to_string(), "", theme::MUTED),
                 ]);
-                ui.add_space(6.0);
+                ui.add_space(theme::S2);
                 let rows: Vec<Vec<Cell>> = list
                     .iter()
                     .map(|t| {
@@ -199,7 +199,7 @@ impl App {
                         ]
                     })
                     .collect();
-                crate::widgets::card(ui, |ui| {
+                crate::widgets::card_titled(ui, "Tasks", |ui| {
                     self.table(ui, "taskstable", &[col("Status"), col_w("Task", 28), col_w("Runs", 34), col_w("When", 16), col("Last run"), col_w("Last result", 26), col("Next run")], &rows, true);
                 });
             }
@@ -226,7 +226,7 @@ impl App {
                     ("ROUTER", gw, "", theme::TEXT),
                     ("SCAN TIME", format!("{:.0}", r.seconds), "s", theme::MUTED),
                 ]);
-                ui.add_space(6.0);
+                ui.add_space(theme::S2);
                 let rows: Vec<Vec<Cell>> = r
                     .devices
                     .iter()
@@ -248,7 +248,7 @@ impl App {
                         ]
                     })
                     .collect();
-                crate::widgets::card(ui, |ui| {
+                crate::widgets::card_titled(ui, "Devices", |ui| {
                     self.table(ui, "lantable", &[col("Address"), col(""), col_w("Name", 40), col_w("Maker", 28), col("MAC"), col("Reply")], &rows, true);
                 });
             }
@@ -259,10 +259,10 @@ impl App {
         let _ = ctx;
         crate::widgets::card(ui, |ui| {
             ui.horizontal(|ui| {
-                if crate::widgets::btn(ui, ic::PLAY, "Read hosts file").clicked() {
+                if crate::widgets::primary(ui, ic::PLAY, "Read hosts file").clicked() {
                     self.hosts = Some(kitbag_core::hosts::read());
                 }
-                ui.label(theme::muted(kitbag_core::hosts::hosts_path().display().to_string()));
+                ui.label(theme::mono(kitbag_core::hosts::hosts_path().display().to_string()).color(theme::MUTED));
             });
             ui.label(theme::muted("Read only. Kitbag never changes this file."));
         });
@@ -277,17 +277,24 @@ impl App {
                     ("BLOCKED", h.count(HostKind::Blocked).to_string(), "", theme::MUTED),
                     ("SUSPICIOUS", sus.len().to_string(), "", if sus.is_empty() { theme::OK } else { theme::FIX }),
                 ]);
-                ui.add_space(6.0);
+                ui.add_space(theme::S2);
                 if sus.is_empty() {
-                    crate::widgets::card(ui, |ui| ui.label(theme::ok_text("Nothing in the hosts file redirects a well-known site or security product.")));
-                } else {
                     crate::widgets::card(ui, |ui| {
-                        ui.label(RichText::new("These entries send well-known sites somewhere else").family(crate::theme::semibold_family()).color(theme::FIX));
-                        for e in &sus {
-                            ui.label(format!("line {}:  {}  ->  {}", e.line, e.names.join(", "), e.ip));
-                        }
-                        ui.label(theme::muted("If you did not set this up yourself it may be unwanted software. Edit the file as administrator to remove the lines."));
+                        ui.horizontal(|ui| {
+                            crate::widgets::badge(ui, crate::widgets::Status::Ok);
+                            ui.label("Nothing in the hosts file redirects a well-known site or security product.");
+                        });
                     });
+                } else {
+                    let lines: Vec<String> = sus.iter().map(|e| format!("Line {}: {} → {}", e.line, e.names.join(", "), e.ip)).collect();
+                    crate::widgets::issue_row(
+                        ui,
+                        crate::widgets::Severity::Fix,
+                        "These entries send well-known sites somewhere else",
+                        &format!("{}\nIf you did not set this up yourself it may be unwanted software. Edit the file as administrator to remove the lines.", lines.join("\n")),
+                        None,
+                    );
+                    ui.add_space(theme::GAP - ui.spacing().item_spacing.y);
                 }
                 let rows: Vec<Vec<Cell>> = h
                     .entries
@@ -308,7 +315,7 @@ impl App {
                         ]
                     })
                     .collect();
-                crate::widgets::card(ui, |ui| {
+                crate::widgets::card_titled(ui, "Entries", |ui| {
                     self.table(ui, "hoststable", &[col("Type"), col("Address"), col_w("Names", 60), col_w("Note", 40), col("Line")], &rows, true);
                 });
             }
@@ -382,28 +389,29 @@ impl App {
             .resizable(false)
             .collapsible(false)
             .anchor(egui::Align2::CENTER_TOP, [0.0, 80.0])
-            .fixed_size([540.0, 0.0])
-            .frame(egui::Frame::window(&ctx.style()).fill(theme::CARD).stroke(egui::Stroke::new(1.0_f32, theme::BORDER)).rounding(egui::Rounding::same(10.0)).inner_margin(egui::Margin::same(12.0)))
+            .fixed_size([560.0, 0.0])
+            .frame(egui::Frame::window(&ctx.style()).fill(theme::RAISED).stroke(egui::Stroke::new(1.0_f32, theme::BORDER_STRONG)).rounding(theme::R_ROW).inner_margin(theme::S3))
             .show(ctx, |ui| {
-                let r = ui.add(egui::TextEdit::singleline(&mut self.palette_query).hint_text(format!("{}  Jump to a tool...", ic::MAGNIFYING_GLASS)).desired_width(f32::INFINITY).font(egui::TextStyle::Heading));
-                r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::TextEdit, true, "Jump to a tool"));
+                let r = crate::widgets::search(ui, &mut self.palette_query, "Jump to a tool", "Jump to a tool");
                 r.request_focus();
                 if r.changed() {
                     self.palette_sel = 0;
                 }
-                ui.add_space(6.0);
+                ui.add_space(theme::S1);
                 if self.palette_query.trim().is_empty() {
                     ui.label(theme::muted("Favourites and recent tools"));
                 }
+                ui.spacing_mut().item_spacing.y = 2.0;
                 for (i, p) in results.iter().enumerate() {
-                    let (rect, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 34.0), egui::Sense::click());
+                    let (rect, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), theme::CONTROL_H), egui::Sense::click());
                     let selected = i == self.palette_sel;
-                    let bg = if selected { egui::Color32::from_rgb(0x3b, 0x55, 0x63) } else if resp.hovered() { theme::RAISED } else { egui::Color32::TRANSPARENT };
-                    ui.painter().rect_filled(rect, 6.0, bg);
-                    ui.painter().text(rect.left_center() + egui::vec2(10.0, 0.0), egui::Align2::LEFT_CENTER, p.icon(), egui::FontId::proportional(18.0), if selected { theme::ACCENT } else { theme::MUTED });
-                    ui.painter().text(rect.left_center() + egui::vec2(40.0, 0.0), egui::Align2::LEFT_CENTER, p.title(), egui::FontId::proportional(15.5), theme::TEXT);
+                    let bg = if selected { theme::SELECTED } else if resp.hovered() { theme::RAISED_HOVER } else { egui::Color32::TRANSPARENT };
+                    ui.painter().rect_filled(rect, theme::R_CONTROL, bg);
+                    let fg = if selected { theme::LINK } else { theme::TEXT };
+                    ui.painter().text(rect.left_center() + egui::vec2(theme::S3 + 9.0, 0.0), egui::Align2::CENTER_CENTER, p.icon(), theme::font(theme::T_ICON), if selected { theme::LINK } else { theme::MUTED });
+                    ui.painter().text(rect.left_center() + egui::vec2(theme::S3 + 18.0 + theme::S3, 0.0), egui::Align2::LEFT_CENTER, p.title(), theme::font(theme::T_BODY), fg);
                     if let Some(c) = p.category() {
-                        ui.painter().text(rect.right_center() - egui::vec2(10.0, 0.0), egui::Align2::RIGHT_CENTER, c.name(), egui::FontId::proportional(12.0), theme::MUTED);
+                        ui.painter().text(rect.right_center() - egui::vec2(theme::S3, 0.0), egui::Align2::RIGHT_CENTER, c.name(), theme::font(theme::T_LABEL), theme::MUTED);
                     }
                     resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::SelectableLabel, true, selected, p.title()));
                     if resp.clicked() {
@@ -411,9 +419,9 @@ impl App {
                     }
                 }
                 if results.is_empty() {
-                    ui.label(theme::muted("No tools match."));
+                    ui.label(theme::dim("No tools match."));
                 }
-                ui.add_space(4.0);
+                ui.add_space(theme::S1);
                 ui.label(theme::muted("Up/Down to move, Enter to open, Esc to close"));
             });
         if enter {

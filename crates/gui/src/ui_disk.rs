@@ -142,7 +142,7 @@ if self.tree.is_none() && !self.busy {
                         self.tree_skipped
                     )));
                 }
-                ui.add_space(4.0);
+                ui.add_space(theme::S1);
                 tree_ui(ui, t, t.size, true);
             });
         }
@@ -223,7 +223,7 @@ if self.tree.is_none() && !self.busy {
                 let wasted: u64 = g.iter().map(|x| x.wasted).sum();
                 w::card(ui, |ui| {
                     ui.horizontal(|ui| {
-                        ui.label(theme::card_title(&format!("{} groups of identical files", g.len())));
+                        ui.label(theme::card_title(format!("{} groups of identical files", g.len())));
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             ui.label(theme::semibold(format!("{} could be reclaimed", human_bytes(wasted)), theme::T_BODY).color(theme::WARN));
                         });
@@ -479,13 +479,13 @@ if self.similar.is_none() && !self.busy {
                         ("READ", format!("{:.0}", r.read_mb_s), "MB/s", speed_col(r.read_mb_s)),
                         ("RANDOM 4K", format!("{:.0}", r.rand_read_4k_iops), "IOPS", theme::TEXT),
                     ]);
-                    ui.add_space(10.0);
+                    ui.add_space(theme::S3);
                     let top = r.write_mb_s.max(r.read_mb_s).max(1.0);
                     crate::charts::compare_bars(ui, &[
                         ("Sequential write", format!("{:.0} MB/s", r.write_mb_s), (r.write_mb_s / top) as f32, speed_col(r.write_mb_s)),
                         ("Sequential read", format!("{:.0} MB/s", r.read_mb_s), (r.read_mb_s / top) as f32, speed_col(r.read_mb_s)),
                     ]);
-                    ui.add_space(4.0);
+                    ui.add_space(theme::S1);
                     ui.label(theme::muted(&r.note));
                 });
             }

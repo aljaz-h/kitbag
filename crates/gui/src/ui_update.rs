@@ -171,8 +171,8 @@ impl App {
         let kind = selfupdate::install_kind();
         let key_ok = selfupdate::verify::builtin_key().is_ok();
         let policy_block = selfupdate::allowed().err();
-        ui.add_space(6.0);
-        ui.label(RichText::new(format!("Version {} is available (you have {current})", i.version)).family(crate::theme::semibold_family()).color(theme::OK));
+        ui.add_space(theme::S2);
+        ui.label(theme::semibold(format!("Version {} is available (you have {current})", i.version), theme::T_BODY).color(theme::TEXT));
         if i.published.len() >= 10 {
             ui.label(theme::muted(format!("Published {}", &i.published[..10])));
         }
@@ -181,8 +181,8 @@ impl App {
             InstallKind::Msi => ui.label(theme::muted(format!("Download: {} (installer; Windows asks for administrator permission)", size_text(i.msi_size)))),
         };
         if !i.notes.is_empty() {
-            egui::CollapsingHeader::new("What's new").id_salt("upd-notes").default_open(true).show(ui, |ui| {
-                ui.label(theme::muted(i.notes.chars().take(1500).collect::<String>()));
+            crate::widgets::expandable(ui, "upd-notes", "What's new", true, |ui| {
+                ui.add(egui::Label::new(theme::dim(i.notes.chars().take(1500).collect::<String>())).wrap());
             });
         }
         let mut start = false;
@@ -200,8 +200,7 @@ impl App {
                 }
                 ui.horizontal(|ui| {
                     let can = policy_block.is_none() && key_ok;
-                    let r = ui.add_enabled(can, egui::Button::new(RichText::new(format!("{}  Update now", ic::DOWNLOAD_SIMPLE)).family(crate::theme::semibold_family())));
-                    r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, can, "Update now"));
+                    let r = ui.add_enabled_ui(can, |ui| crate::widgets::primary(ui, ic::DOWNLOAD_SIMPLE, "Update now")).inner;
                     if r.clicked() {
                         start = true;
                     }
@@ -217,17 +216,12 @@ impl App {
                     Phase::Downloading => ("Downloading...", Some(progress.fraction())),
                     Phase::Installing => ("Installing...", None),
                 };
-                ui.horizontal(|ui| {
-                    ui.spinner();
-                    ui.label(label);
-                });
+                crate::widgets::loading(ui, label);
                 match frac {
                     Some(f) => {
-                        ui.add(egui::ProgressBar::new(f).show_percentage());
+                        crate::widgets::usage(ui, "Downloaded", f, &format!("{:.0}%", f * 100.0));
                     }
-                    None => {
-                        ui.add(egui::ProgressBar::new(1.0).animate(true));
-                    }
+                    None => crate::widgets::skeleton(ui, 1),
                 }
                 if *phase == Phase::Downloading && crate::widgets::btn(ui, ic::X, "Cancel").clicked() {
                     progress.cancel();
@@ -242,17 +236,13 @@ impl App {
                     ui.label(theme::warn_text("A fix, scan or test is still running. Restart is available when it finishes."));
                 }
                 let can = self.can_restart();
-                let r = ui.add_enabled(can, egui::Button::new(RichText::new(format!("{}  Restart now", ic::ARROW_CLOCKWISE)).family(crate::theme::semibold_family())));
-                r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, can, "Restart now"));
+                let r = ui.add_enabled_ui(can, |ui| crate::widgets::primary(ui, ic::ARROW_CLOCKWISE, "Restart now")).inner;
                 if r.clicked() {
                     restart = true;
                 }
             }
             UpdState::Restarting(l) => {
-                ui.horizontal(|ui| {
-                    ui.spinner();
-                    ui.label(format!("Starting the new version... ({} s)", l.waited().as_secs()));
-                });
+                crate::widgets::loading(ui, &format!("Starting the new version... ({} s)", l.waited().as_secs()));
                 ui.label(theme::muted("This can take a while if antivirus is scanning the new program."));
             }
             UpdState::StartProblem { text, launched } => {

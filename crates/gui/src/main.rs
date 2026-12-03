@@ -654,24 +654,31 @@ impl App {
 
     /// "Target" bar shared by all path-based disk tools, with a drive picker.
     fn path_bar(&mut self, ui: &mut egui::Ui) {
-        crate::widgets::card(ui, |ui| {
+        use crate::widgets as w;
+        w::card(ui, |ui| {
+            w::field_label(ui, "Folder or drive");
             ui.horizontal(|ui| {
-                ui.label(theme::muted("Target"));
-                crate::widgets::named(ui.add(egui::TextEdit::singleline(&mut self.disk_path).desired_width(ui.available_width() - 120.0)), "Folder to scan");
+                let drives: Vec<String> = self.volumes.iter().map(|v| format!("{}  ({})", v.mount, v.kind)).collect();
+                let pick_w = 160.0;
+                w::input_mono(ui, &mut self.disk_path, "C:\\", "Folder to scan", ui.available_width() - pick_w - theme::S2);
+                let mut sel = usize::MAX;
+                let opts: Vec<&str> = drives.iter().map(|d| d.as_str()).collect();
                 egui::ComboBox::from_id_salt("drivepick")
                     .selected_text("Drives")
-                    .width(80.0)
+                    .width(pick_w - 2.0 * theme::BUTTON_PAD_X - 30.0)
                     .show_ui(ui, |ui| {
-                        for v in &self.volumes {
-                            if ui.selectable_label(false, format!("{}  ({})", v.mount, v.kind)).clicked() {
-                                self.disk_path = v.mount.clone();
-                            }
+                        for (i, o) in opts.iter().enumerate() {
+                            ui.selectable_value(&mut sel, i, *o);
                         }
-                    });
+                    })
+                    .response
+                    .widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::ComboBox, true, "Pick a drive"));
+                if let Some(v) = self.volumes.get(sel) {
+                    self.disk_path = v.mount.clone();
+                }
             });
             ui.label(theme::muted("Type a path, pick a drive, or drag a folder onto the window."));
         });
-        ui.add_space(4.0);
     }
 
     /// A second action on a tool page (secondary button; disabled while a job runs).
@@ -729,7 +736,7 @@ impl eframe::App for App {
                         Some(c) => format!("{} / {}", c.name(), self.page.title()),
                         None => String::new(),
                     };
-                    let pinned = (self.page != Page::Home).then(|| self.settings.is_favourite(&self.page.id()));
+                    let pinned = (!matches!(self.page, Page::Home | Page::Settings | Page::About | Page::Gallery)).then(|| self.settings.is_favourite(&self.page.id()));
                     // Home draws its own header (this PC's name and details).
                     if self.page != Page::Home && crate::widgets::page_header(ui, &crumb, self.page.title(), self.page.blurb(), pinned) {
                         self.settings.toggle_favourite(&self.page.id());
@@ -829,6 +836,24 @@ impl eframe::App for App {
     /// 3 s). Used to take design screenshots of pages after their tool has run.
     #[cfg(debug_assertions)]
     fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
+        // KITBAG_TABS=n presses Tab n times (one per frame) after 3 s, to check keyboard focus.
+        if let Some(n) = std::env::var("KITBAG_TABS").ok().and_then(|v| v.parse::<usize>().ok()) {
+            let t = ctx.input(|i| i.time);
+            let done = ctx.data_mut(|d| *d.get_temp_mut_or(egui::Id::new("dbg-tabs"), 0usize));
+            // No window manager under the screenshot X server, so say the window has focus.
+            raw_input.focused = true;
+            if t > 3.0 && done < n {
+                raw_input.events.push(egui::Event::Key { key: egui::Key::Tab, physical_key: None, pressed: true, repeat: false, modifiers: Default::default() });
+                ctx.data_mut(|d| d.insert_temp(egui::Id::new("dbg-tabs"), done + 1));
+            }
+            if done < n {
+                let c = ctx.clone();
+                std::thread::spawn(move || {
+                    std::thread::sleep(Duration::from_millis(120));
+                    c.request_repaint();
+                });
+            }
+        }
         let Ok(spec) = std::env::var("KITBAG_CLICKS") else { return };
         let t = ctx.input(|i| i.time);
         let pts: Vec<egui::Pos2> = spec
@@ -1017,34 +1042,31 @@ impl App {
             return;
         }
         let chosen: Vec<usize> = (0..self.cleanup_targets.len()).filter(|i| self.cleanup_sel[*i]).collect();
-        let mut close = false;
-        let mut run = false;
-        egui::Window::new("Confirm cleanup")
-            .collapsible(false)
-            .resizable(false)
-            .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
-            .show(ctx, |ui| {
-                ui.label("These files will be deleted permanently (not sent to the Recycle Bin):");
-                ui.add_space(4.0);
-                for i in &chosen {
-                    let t = &self.cleanup_targets[*i];
-                    let size = self.cleanup_stats[*i]
-                        .map(|s| format!("{} in {} files", system::human_bytes(s.bytes), s.files))
-                        .unwrap_or_else(|| "size not measured".into());
-                    ui.label(format!("  - {}  ({size})", t.name));
+        let lines: Vec<String> = chosen
+            .iter()
+            .map(|i| {
+                let t = &self.cleanup_targets[*i];
+                let size = self.cleanup_stats[*i].map(|s| format!("{} in {} files", system::human_bytes(s.bytes), s.files)).unwrap_or_else(|| "size not measured".into());
+                format!("{}  ({size})", t.name)
+            })
+            .collect();
+        let answer = crate::widgets::confirm_dialog_with(
+            ctx,
+            "cleanup-confirm",
+            &format!("Delete the files in {} location{}?", chosen.len(), if chosen.len() == 1 { "" } else { "s" }),
+            "These files will be deleted permanently (not sent to the Recycle Bin):",
+            "No backup is made. Files in use or without permission are skipped.",
+            "Delete files",
+            |ui| {
+                for l in &lines {
+                    ui.horizontal(|ui| {
+                        ui.label(RichText::new(egui_phosphor::regular::TRASH).color(theme::DANGER));
+                        ui.add(egui::Label::new(RichText::new(l).color(theme::TEXT)).wrap());
+                    });
                 }
-                ui.add_space(4.0);
-                ui.label(theme::muted("Files in use or without permission are skipped."));
-                ui.add_space(8.0);
-                ui.horizontal(|ui| {
-                    if ui.button(RichText::new("Delete files").color(theme::FIX).family(crate::theme::semibold_family())).clicked() {
-                        run = true;
-                    }
-                    if crate::widgets::btn(ui, egui_phosphor::regular::X, "Cancel").clicked() {
-                        close = true;
-                    }
-                });
-            });
+            },
+        );
+        let (run, close) = (answer == crate::widgets::Confirm::Go, answer == crate::widgets::Confirm::Cancel);
         if run {
             let targets: Vec<CleanupTarget> = chosen.iter().map(|i| self.cleanup_targets[*i].clone()).collect();
             self.cleanup_confirm = false;

@@ -1,6 +1,6 @@
 //! Temperatures page: live CPU, graphics, drive and board sensors.
 
-use crate::charts::{empty_state, history_chart, meter_with_label, tile_row};
+use crate::charts::{empty_state, tile_row};
 use crate::{theme, App};
 use eframe::egui::{self, Color32, RichText};
 use egui_phosphor::regular as ic;
@@ -30,15 +30,6 @@ fn heat_color(h: Heat) -> Color32 {
     }
 }
 
-fn kind_icon(k: Kind) -> &'static str {
-    match k {
-        Kind::Cpu => ic::CPU,
-        Kind::Gpu => ic::GRAPHICS_CARD,
-        Kind::Disk => ic::HARD_DRIVES,
-        Kind::Board => ic::CIRCUITRY,
-        Kind::Other => ic::THERMOMETER,
-    }
-}
 
 impl App {
     /// Start the sampling thread if it is not running. It stops by itself a few
@@ -113,7 +104,7 @@ impl App {
                 })
                 .collect();
             tile_row(ui, &tiles);
-            ui.add_space(8.0);
+            ui.add_space(theme::S2);
         }
 
         for k in KINDS {
@@ -121,38 +112,37 @@ impl App {
             if rows.is_empty() {
                 continue;
             }
-            crate::widgets::section(ui, k.label());
-            crate::widgets::card(ui, |ui| {
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new(kind_icon(k)).size(18.0).color(theme::ACCENT));
-                    ui.label(theme::muted(format!("{} sensor{}", rows.len(), if rows.len() == 1 { "" } else { "s" })));
-                });
-                ui.add_space(6.0);
+            crate::widgets::card_titled(ui, k.label(), |ui| {
+                ui.label(theme::muted(format!("{} sensor{}", rows.len(), if rows.len() == 1 { "" } else { "s" })));
                 for r in &rows {
-                    ui.horizontal(|ui| {
-                        ui.label(RichText::new(&r.name).family(crate::theme::semibold_family()));
-                        ui.label(theme::muted(format!("via {}", r.source)));
-                    });
                     let label = match r.limit {
                         Some(l) => format!("{:.0}\u{b0}C  (limit {:.0}\u{b0}C)", r.celsius, l),
                         None => format!("{:.0}\u{b0}C", r.celsius),
                     };
-                    meter_with_label(ui, (r.celsius / 110.0).clamp(0.0, 1.0), heat_color(temps::heat(r)), &label);
-                    ui.add_space(4.0);
+                    crate::widgets::text_row(ui, |ui| {
+                        ui.label(RichText::new(&r.name).color(theme::TEXT));
+                        ui.label(theme::muted(format!("via {}", r.source)));
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            ui.label(RichText::new(&label).color(heat_color(temps::heat(r))));
+                        });
+                    });
+                    crate::widgets::bar(ui, (r.celsius / 110.0).clamp(0.0, 1.0), heat_color(temps::heat(r)));
+                    ui.add_space(theme::S1);
                 }
                 if let Some(h) = history.get(k.label()) {
                     if h.len() > 1 {
-                        ui.add_space(6.0);
-                        ui.label(theme::muted("Hottest sensor over time"));
-                        history_chart(ui, h, 110.0, KEEP, "\u{b0}C", theme::ACCENT, 120.0);
+                        ui.add_space(theme::S2);
+                        crate::widgets::LineGraph::new("Hottest sensor over time", h, 110.0, "\u{b0}C", theme::ACCENT).slots(KEEP, "earlier").show(ui);
                     }
                 }
             });
         }
 
-        for n in &report.notes {
+        if !report.notes.is_empty() {
             crate::widgets::card(ui, |ui| {
-                ui.label(theme::muted(format!("{}  {n}", ic::INFO)));
+                for n in &report.notes {
+                    ui.add(egui::Label::new(theme::muted(format!("{}  {n}", ic::INFO))).wrap());
+                }
             });
         }
     }

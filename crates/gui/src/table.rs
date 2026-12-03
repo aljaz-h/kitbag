@@ -56,18 +56,22 @@ impl Cell {
     }
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub struct Col {
-    pub title: &'static str,
+    pub title: std::borrow::Cow<'static, str>,
     /// Longer text is cut with "..." and shown in full on hover.
     pub max_chars: usize,
 }
 
 pub const fn col(title: &'static str) -> Col {
-    Col { title, max_chars: 48 }
+    Col { title: std::borrow::Cow::Borrowed(title), max_chars: 48 }
 }
 pub const fn col_w(title: &'static str, max_chars: usize) -> Col {
-    Col { title, max_chars }
+    Col { title: std::borrow::Cow::Borrowed(title), max_chars }
+}
+/// A column whose title is only known at run time.
+pub fn col_owned(title: String, max_chars: usize) -> Col {
+    Col { title: std::borrow::Cow::Owned(title), max_chars }
 }
 
 #[derive(Default, Clone)]
@@ -130,7 +134,7 @@ pub fn data_table(ui: &mut egui::Ui, id: &str, st: &mut TableState, cols: &[Col]
     let order = arrange(rows, st);
     let painter = ui.painter().clone();
     let measure = |t: &str, f: egui::FontId| painter.layout_no_wrap(t.to_string(), f, Color32::WHITE).size().x;
-    let mut widths: Vec<f32> = cols.iter().map(|c| measure(c.title, font_semibold(T_LABEL)) + 18.0).collect();
+    let mut widths: Vec<f32> = cols.iter().map(|c| measure(&c.title, font_semibold(T_LABEL)) + 18.0).collect();
     let mut numeric = vec![true; cols.len()];
     for &ri in order.iter().take(300) {
         for (ci, cell) in rows[ri].iter().enumerate().take(cols.len()) {
@@ -206,7 +210,8 @@ pub fn data_table(ui: &mut egui::Ui, id: &str, st: &mut TableState, cols: &[Col]
         }
         ui.painter().hline(hr.x_range(), hr.bottom(), egui::Stroke::new(1.0_f32, theme::BORDER));
         for &ri in order.iter().take(MAX_ROWS) {
-            let (rr, resp) = ui.allocate_exact_size(egui::vec2(total, theme::CONTROL_H), egui::Sense::click());
+            // Clickable for the right-click menu, but not a Tab stop (tables can have hundreds of rows).
+            let (rr, resp) = ui.allocate_exact_size(egui::vec2(total, theme::CONTROL_H), egui::Sense { click: true, drag: false, focusable: false });
             if !ui.is_rect_visible(rr) {
                 continue;
             }

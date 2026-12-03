@@ -414,12 +414,6 @@ fn icon_for(fg: Color32) -> &'static str {
     }
 }
 
-/// A status pill from a colour and a word ("OK", "CHECK", "Missing"...).
-pub fn status_pill(ui: &mut Ui, text: &str, fg: Color32) -> Response {
-    let (icon, word) = status_words(text, fg);
-    pill(ui, icon, &word, fg, bg_for(fg))
-}
-
 // =====================================================================================
 // Inputs
 // =====================================================================================
@@ -708,9 +702,6 @@ pub fn named(r: Response, name: &str) -> Response {
     r
 }
 
-pub fn named_add(ui: &mut Ui, name: &str, w: impl egui::Widget) -> Response {
-    named(ui.add(w), name)
-}
 
 // =====================================================================================
 // Navigation
@@ -918,10 +909,6 @@ impl<'a> LineGraph<'a> {
     pub fn slots(mut self, n: usize, start_label: &'a str) -> Self {
         self.slots = n.max(2);
         self.start_label = start_label;
-        self
-    }
-    pub fn height(mut self, h: f32) -> Self {
-        self.height = h;
         self
     }
 
@@ -1312,6 +1299,19 @@ pub fn confirm_dialog_with(ctx: &egui::Context, id: &str, title: &str, body: &st
         out = Confirm::Cancel;
     }
     out
+}
+
+/// A dialog with a title and any content. Returns true when it should close (Escape, or a
+/// click outside it).
+pub fn dialog(ctx: &egui::Context, id: &str, title: &str, width: f32, content: impl FnOnce(&mut Ui)) -> bool {
+    let frame = egui::Frame::none().fill(RAISED).stroke(Stroke::new(1.0_f32, BORDER_STRONG)).rounding(R_ROW).inner_margin(S6).shadow(ctx.style().visuals.window_shadow);
+    let m = egui::Modal::new(Id::new(id)).frame(frame).backdrop_color(Color32::from_black_alpha(150)).show(ctx, |ui| {
+        ui.set_width(width.min(ctx.screen_rect().width() - 80.0));
+        ui.label(card_title(title));
+        ui.add_space(S1);
+        content(ui);
+    });
+    m.should_close() || ctx.input(|i| i.key_pressed(Key::Escape))
 }
 
 /// One short message in the corner. See `show_toasts`.

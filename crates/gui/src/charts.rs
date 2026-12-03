@@ -3,17 +3,6 @@
 use crate::{theme, widgets};
 use eframe::egui::{self, Color32};
 
-/// Meter with a "NN%" label at the right end.
-pub fn meter_with_label(ui: &mut egui::Ui, frac: f32, color: Color32, label: &str) {
-    ui.horizontal(|ui| {
-        let label_w = 52.0;
-        let bar_w = (ui.available_width() - label_w - theme::S2).max(40.0);
-        ui.allocate_ui_with_layout(egui::vec2(bar_w, 20.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
-            widgets::bar(ui, frac, color);
-        });
-        ui.label(egui::RichText::new(label).color(color));
-    });
-}
 
 /// A row of equally wide stat tiles: (label, value, unit, colour).
 pub fn tile_row(ui: &mut egui::Ui, tiles: &[(&str, String, &str, Color32)]) {
@@ -34,10 +23,6 @@ pub fn compare_bars(ui: &mut egui::Ui, rows: &[(&str, String, f32, Color32)]) {
     }
 }
 
-/// A live history line graph for a 0..=`max` value, newest sample at the right edge.
-pub fn history_chart(ui: &mut egui::Ui, values: &[f32], max: f32, slots: usize, unit: &str, color: Color32, height: f32) {
-    widgets::LineGraph::new("", values, max, unit, color).slots(slots, if slots >= 120 { "2 min ago" } else { "1 min ago" }).height(height.min(theme::GRAPH_H)).show(ui);
-}
 
 /// A rounded square with an icon inside, tinted with `color`.
 pub fn icon_chip(ui: &mut egui::Ui, icon: &str, color: Color32, size: f32) {
@@ -92,13 +77,3 @@ pub fn health_status(h: kitbag_core::healthreport::Health) -> widgets::Status {
     }
 }
 
-/// A solid status dot.
-pub fn status_dot(ui: &mut egui::Ui, color: Color32, size: f32) {
-    let (r, _) = ui.allocate_exact_size(egui::vec2(size, size), egui::Sense::hover());
-    ui.painter().circle_filled(r.center(), size * 0.3, color);
-}
-
-/// A status pill such as OK / Check / Fix (icon plus word).
-pub fn chip(ui: &mut egui::Ui, text: &str, color: Color32) {
-    widgets::status_pill(ui, text, color);
-}

@@ -15,15 +15,6 @@ pub struct Nav {
     pub page: Option<&'static str>,
 }
 
-pub fn severity_color(s: Severity) -> egui::Color32 {
-    match s {
-        Severity::Bad => theme::FIX,
-        Severity::Warn => theme::WARN,
-        Severity::Unknown => theme::MUTED,
-        Severity::Info => theme::ACCENT,
-        Severity::Ok => theme::OK,
-    }
-}
 
 /// The tool a standalone page runs.
 pub fn page_tool(page: Page) -> Option<&'static str> {
@@ -53,104 +44,123 @@ pub fn embedded_tool(page: Page) -> Option<&'static str> {
     })
 }
 
+fn sev_badge(ui: &mut egui::Ui, s: Severity, width: f32) {
+    use crate::widgets::{self as w, Status};
+    match s {
+        Severity::Bad => {
+            w::badge_slot(ui, Status::Fix, width);
+        }
+        Severity::Warn => {
+            w::badge_slot(ui, Status::Check, width);
+        }
+        Severity::Unknown => {
+            w::badge_slot(ui, Status::NotChecked, width);
+        }
+        Severity::Ok => {
+            w::badge_slot(ui, Status::Ok, width);
+        }
+        Severity::Info => {
+            let (rect, _) = ui.allocate_exact_size(egui::vec2(width, 22.0), egui::Sense::hover());
+            w::paint_pill(ui.painter(), rect.left_center(), ic::INFO, "Info", theme::LINK, theme::SELECTED);
+        }
+    }
+}
+
 /// Draw one report: summary, findings, tables, graphs and notes.
 pub fn render_report(ui: &mut egui::Ui, r: &ToolReport, id: &str) -> Nav {
+    use crate::widgets as w;
     let mut nav = Nav::default();
     if !r.summary.is_empty() {
-        crate::widgets::card(ui, |ui| {
-            ui.horizontal_wrapped(|ui| {
-                let worst = r.worst();
-                crate::charts::chip(ui, worst.label(), severity_color(worst));
-                ui.label(RichText::new(&r.summary).family(crate::theme::semibold_family()));
-            });
-        });
-    }
-    for (i, f) in r.findings.iter().enumerate() {
-        crate::widgets::card(ui, |ui| {
-            ui.horizontal_wrapped(|ui| {
-                crate::charts::chip(ui, f.severity.label(), severity_color(f.severity));
-                ui.label(RichText::new(&f.title).family(crate::theme::semibold_family()));
-            });
-            if !f.detail.is_empty() {
-                ui.label(&f.detail);
+        let worst = r.worst();
+        match worst {
+            Severity::Bad => {
+                w::issue_banner(ui, w::Severity::Fix, &r.summary, "", None);
             }
-            if let Some(a) = &f.advice {
-                ui.label(theme::muted(format!("{}  {a}", ic::LIGHTBULB)));
+            Severity::Warn => {
+                w::issue_banner(ui, w::Severity::Check, &r.summary, "", None);
             }
-            if f.guide.is_some() || f.page.is_some() {
-                ui.horizontal(|ui| {
-                    if let Some(g) = f.guide {
-                        let title = help::find(g).map(|g| g.title).unwrap_or("guide");
-                        if crate::widgets::small_btn(ui, ic::BOOK_OPEN, &format!("Guide: {title}"))
-                            .clicked()
-                        {
-                            nav.guide = Some(g);
-                        }
-                    }
-                    if let Some(p) = f.page {
-                        if let Some(page) = Page::from_id(p) {
-                            if crate::widgets::small_btn(ui, ic::ARROW_SQUARE_OUT, &format!("Open {}", page.title()))
-                                .clicked()
-                            {
-                                nav.page = Some(p);
-                            }
-                        }
-                    }
+            _ => w::card(ui, |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    sev_badge(ui, worst, 104.0);
+                    ui.label(theme::semibold(&r.summary, theme::T_BODY).color(theme::TEXT));
                 });
-            }
-            let _ = i;
+            }),
+        }
+    }
+    if !r.findings.is_empty() {
+        w::card_titled(ui, "Findings", |ui| {
+            w::rows(ui, &r.findings, |ui, _, f| {
+                ui.horizontal_top(|ui| {
+                    ui.vertical(|ui| {
+                        ui.add_space(1.0);
+                        sev_badge(ui, f.severity, 104.0);
+                    });
+                    ui.vertical(|ui| {
+                        ui.spacing_mut().item_spacing.y = 2.0;
+                        ui.add(egui::Label::new(theme::semibold(&f.title, theme::T_BODY).color(theme::TEXT)).wrap());
+                        if !f.detail.is_empty() {
+                            ui.add(egui::Label::new(RichText::new(&f.detail).color(theme::TEXT)).wrap());
+                        }
+                        if let Some(a) = &f.advice {
+                            ui.add(egui::Label::new(theme::dim(format!("{}  {a}", ic::LIGHTBULB))).wrap());
+                        }
+                        if f.guide.is_some() || f.page.is_some() {
+                            ui.horizontal_wrapped(|ui| {
+                                if let Some(g) = f.guide {
+                                    let title = help::find(g).map(|g| g.title).unwrap_or("guide");
+                                    if w::button_compact(ui, w::Kind::Ghost, ic::BOOK_OPEN, &format!("Guide: {title}")).clicked() {
+                                        nav.guide = Some(g);
+                                    }
+                                }
+                                if let Some(p) = f.page {
+                                    if let Some(page) = Page::from_id(p) {
+                                        if w::button_compact(ui, w::Kind::Ghost, ic::ARROW_SQUARE_OUT, &format!("Open {}", page.title())).clicked() {
+                                            nav.page = Some(p);
+                                        }
+                                    }
+                                }
+                            });
+                        }
+                    });
+                });
+            });
         });
     }
     for (ti, t) in r.tables.iter().enumerate() {
-        crate::widgets::section(ui, &t.title);
-        crate::widgets::card(ui, |ui| {
-            egui::ScrollArea::horizontal()
-                .id_salt(format!("{id}-tscroll-{ti}"))
-                .show(ui, |ui| {
-                    egui::Grid::new(format!("{id}-table-{ti}"))
-                        .striped(true)
-                        .num_columns(t.columns.len().max(1))
-                        .show(ui, |ui| {
-                            for c in &t.columns {
-                                ui.label(RichText::new(c).family(crate::theme::semibold_family()));
-                            }
-                            ui.end_row();
-                            for row in &t.rows {
-                                for cell in row {
-                                    ui.label(cell);
-                                }
-                                ui.end_row();
-                            }
-                        });
-                });
+        let cols: Vec<crate::table::Col> = t.columns.iter().map(|c| crate::table::col_owned(c.clone(), 60)).collect();
+        let rows: Vec<Vec<crate::table::Cell>> = t
+            .rows
+            .iter()
+            .map(|row| {
+                row.iter()
+                    .map(|cell| {
+                        // Numbers (with an optional unit) sort as numbers and sit on the right.
+                        let lead: String = cell.trim().chars().take_while(|c| c.is_ascii_digit() || *c == '.' || *c == '-').collect();
+                        match lead.parse::<f64>() {
+                            Ok(n) if !lead.is_empty() && cell.trim().len() - lead.len() <= 4 => crate::table::Cell::num(n, cell.clone()),
+                            _ => crate::table::Cell::text(cell.clone()),
+                        }
+                    })
+                    .collect()
+            })
+            .collect();
+        w::card_titled(ui, &t.title, |ui| {
+            crate::table::data_table_mem(ui, &format!("{id}-table-{ti}"), &cols, &rows, rows.len() > 15);
         });
     }
     for s in &r.series {
         if s.values.is_empty() {
             continue;
         }
-        crate::widgets::section(ui, &s.name);
-        crate::widgets::card(ui, |ui| {
-            let max = if s.max > 0.0 {
-                s.max
-            } else {
-                s.values.iter().cloned().fold(1.0_f32, f32::max) * 1.1
-            };
-            crate::charts::history_chart(
-                ui,
-                &s.values,
-                max,
-                s.values.len().max(2),
-                &s.unit,
-                theme::ACCENT,
-                140.0,
-            );
+        w::card_titled(ui, &s.name, |ui| {
+            let max = if s.max > 0.0 { s.max } else { s.values.iter().cloned().fold(1.0_f32, f32::max) * 1.1 };
+            w::LineGraph::new("", &s.values, max, &s.unit, theme::ACCENT).slots(s.values.len().max(2), "start").show(ui);
         });
     }
     if !r.notes.is_empty() {
-        crate::widgets::card(ui, |ui| {
+        w::card(ui, |ui| {
             for n in &r.notes {
-                ui.label(theme::muted(n));
+                ui.add(egui::Label::new(theme::muted(n)).wrap());
             }
         });
     }
@@ -173,41 +183,40 @@ impl App {
         self.spawn(ctx, title, move |p| Msg::Tool(id, diag::run(id, p)));
     }
 
-    /// Run button, hints and the result of one tool.
-    pub(crate) fn tool_panel(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, id: &'static str) {
+    /// Run button, hints and the result of one tool. `embedded` panels sit under another page,
+    /// so their button is secondary (one primary button per view).
+    pub(crate) fn tool_panel(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, id: &'static str, embedded: bool) {
+        use crate::widgets as w;
         let Some(tool) = diag::find(id) else {
-            ui.label(theme::bad_text(format!("Unknown tool: {id}")));
+            crate::ui_win::error_card(ui, &format!("Unknown tool: {id}"));
             return;
         };
-        crate::widgets::card(ui, |ui| {
-            ui.label(RichText::new(tool.title).family(crate::theme::semibold_family()));
-            ui.label(theme::muted(tool.blurb));
+        w::card(ui, |ui| {
+            if embedded {
+                ui.label(theme::card_title(tool.title));
+                ui.add(egui::Label::new(theme::dim(tool.blurb)).wrap());
+            }
             ui.horizontal_wrapped(|ui| {
-                if self.run_button(ui, &format!("Run: {}", tool.title)) {
+                let label = if embedded { format!("Run: {}", tool.title) } else { "Run".to_string() };
+                let clicked = if embedded { self.run_button_secondary(ui, &label) } else { self.run_button(ui, &format!("Run: {}", tool.title)) };
+                if clicked {
                     self.start_tool(ctx, id);
                 }
-                if tool.network {
-                    ui.label(theme::muted(format!("{}  uses the internet", ic::GLOBE)));
-                }
-                if tool.slow {
-                    ui.label(theme::muted(format!(
-                        "{}  takes a while, can be cancelled",
-                        ic::TIMER
-                    )));
-                }
-                if tool.admin && !self.is_admin && cfg!(windows) {
-                    ui.label(theme::warn_text(format!(
-                        "{}  fuller answers as administrator",
-                        ic::SHIELD_STAR
-                    )));
-                    self.admin_button(ui, ctx);
-                }
+                w::pill_row(ui, |ui| {
+                    if tool.network {
+                        w::pill(ui, ic::GLOBE, "Uses the internet", theme::MUTED, theme::NEUTRAL_BG);
+                    }
+                    if tool.slow {
+                        w::pill(ui, ic::TIMER, "Takes a while, can be cancelled", theme::MUTED, theme::NEUTRAL_BG);
+                    }
+                    if tool.admin && !self.is_admin && cfg!(windows) {
+                        w::pill(ui, ic::SHIELD_STAR, "Fuller answers as administrator", theme::WARN, theme::WARN_BG);
+                    }
+                });
             });
             if self.busy && self.job_name == tool.title {
-                ui.horizontal(|ui| {
-                    ui.spinner();
-                    ui.label(theme::muted("Working..."));
-                });
+                w::loading(ui, "Working...");
+                w::skeleton(ui, 3);
             }
         });
         let nav = match self.tool_reports.get(id) {
@@ -223,22 +232,14 @@ impl App {
 
     /// Called for every page: tool pages and the extra panels under older pages.
     pub(crate) fn diag_page(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) -> bool {
+        use crate::widgets as w;
         let page = self.page;
         if let Some(id) = page_tool(page) {
             if page == Page::DiagMemory {
                 let read_only = self.read_only_notice(ui);
-                crate::widgets::card(ui, |ui| {
-                    ui.label(theme::muted("Windows Memory Diagnostic restarts the PC to test memory; it asks you before it does. Results appear here after the restart."));
-                    if ui
-                        .add_enabled(
-                            !read_only,
-                            egui::Button::new(format!(
-                                "{}  Open Windows Memory Diagnostic",
-                                ic::MEMORY
-                            )),
-                        )
-                        .clicked()
-                    {
+                w::card(ui, |ui| {
+                    ui.add(egui::Label::new(theme::dim("Windows Memory Diagnostic restarts the PC to test memory; it asks you before it does. Results appear here after the restart.")).wrap());
+                    if ui.add_enabled_ui(!read_only, |ui| w::btn(ui, ic::MEMORY, "Open Windows Memory Diagnostic")).inner.clicked() {
                         self.page_note = Some(match kitbag_core::memdiag::launch() {
                             Ok(()) => "Opened Windows Memory Diagnostic.".to_string(),
                             Err(e) => e,
@@ -249,7 +250,7 @@ impl App {
                     }
                 });
             }
-            self.tool_panel(ui, ctx, id);
+            self.tool_panel(ui, ctx, id, false);
             return true;
         }
         match page {
@@ -266,38 +267,21 @@ impl App {
     /// Extra panel under an existing page.
     pub(crate) fn diag_embedded(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         if let Some(id) = embedded_tool(self.page) {
-            ui.add_space(10.0);
-            crate::widgets::section(ui, "Deeper checks");
-            self.tool_panel(ui, ctx, id);
+            self.tool_panel(ui, ctx, id, true);
         }
     }
 
     // ------------------------------------------------------------ snapshots
 
     fn ui_snapshots(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
-        crate::widgets::card(ui, |ui| {
-            ui.label(theme::muted("Save the state of this PC, change something, save again, then compare: it lists what was added, removed or changed. Snapshots are kept on this stick under this PC's name."));
+        use crate::widgets as w;
+        w::card(ui, |ui| {
+            ui.add(egui::Label::new(theme::dim("Save the state of this PC, change something, save again, then compare: it lists what was added, removed or changed. Snapshots are kept on this stick under this PC's name.")).wrap());
+            w::field_label(ui, "Label");
             ui.horizontal(|ui| {
-                ui.label("Label:");
-                crate::widgets::named_add(ui, "Snapshot label",
-                    egui::TextEdit::singleline(&mut self.snap_label)
-                        .hint_text("before, after, ...")
-                        .desired_width(200.0),
-                );
-                if ui
-                    .add_enabled(
-                        !self.busy,
-                        egui::Button::new(
-                            RichText::new(format!("{}  Take snapshot", ic::CAMERA)).family(crate::theme::semibold_family()),
-                        ),
-                    )
-                    .clicked()
-                {
-                    let label = if self.snap_label.trim().is_empty() {
-                        "snapshot".to_string()
-                    } else {
-                        self.snap_label.trim().to_string()
-                    };
+                w::input_w(ui, &mut self.snap_label, "before, after, ...", "Snapshot label", 260.0);
+                if ui.add_enabled_ui(!self.busy, |ui| w::primary(ui, ic::CAMERA, "Take snapshot")).inner.clicked() {
+                    let label = if self.snap_label.trim().is_empty() { "snapshot".to_string() } else { self.snap_label.trim().to_string() };
                     self.spawn(ctx, "Taking snapshot", move |_| {
                         let s = snapshot::take(&label);
                         Msg::Snap(snapshot::save(&s).map(|p| (s, p)))
@@ -313,66 +297,41 @@ impl App {
             self.snap_loaded = true;
         }
         if self.snap_list.is_empty() {
-            crate::charts::empty_state(
-                ui,
-                ic::CAMERA,
-                "No snapshots yet",
-                "Take one now, make your change, and take a second.",
-            );
+            crate::charts::empty_state(ui, ic::CAMERA, "No snapshots yet", "Take one now, make your change, and take a second.");
             return;
         }
-        crate::widgets::section(ui, "Compare");
-        crate::widgets::card(ui, |ui| {
-            let names: Vec<String> = self
-                .snap_list
-                .iter()
-                .map(|(l, t, _)| format!("{l}  ({t})"))
-                .collect();
-            let pick = |ui: &mut egui::Ui, id: &str, sel: &mut usize| {
-                egui::ComboBox::from_id_salt(id)
-                    .width(320.0)
-                    .selected_text(names.get(*sel).cloned().unwrap_or_default())
-                    .show_ui(ui, |ui| {
-                        for (i, n) in names.iter().enumerate() {
-                            ui.selectable_value(sel, i, n);
-                        }
-                    })
-                    .response
-                    .widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::ComboBox, true, if id == "snap-a" { "Earlier snapshot" } else { "Later snapshot" }));
-            };
+        w::card_titled(ui, "Compare", |ui| {
+            let names: Vec<String> = self.snap_list.iter().map(|(l, t, _)| format!("{l}  ({t})")).collect();
+            let opts: Vec<&str> = names.iter().map(|n| n.as_str()).collect();
+            w::pair(
+                ui,
+                |ui| {
+                    w::field_label(ui, "Earlier");
+                    w::dropdown(ui, "snap-a", &mut self.snap_a, &opts, ui.available_width());
+                },
+                |ui| {
+                    w::field_label(ui, "Later");
+                    w::dropdown(ui, "snap-b", &mut self.snap_b, &opts, ui.available_width());
+                },
+            );
             ui.horizontal(|ui| {
-                ui.label("Earlier:");
-                pick(ui, "snap-a", &mut self.snap_a);
+                if w::btn(ui, ic::GIT_DIFF, "Compare").clicked() {
+                    let a = self.snap_list.get(self.snap_a).map(|x| x.2.clone());
+                    let b = self.snap_list.get(self.snap_b).map(|x| x.2.clone());
+                    self.snap_diff = Some(match (a, b) {
+                        (Some(a), Some(b)) => snapshot::load(&a).and_then(|a| {
+                            snapshot::load(&b).map(|b| {
+                                // Always compare older -> newer, whatever order they were picked in.
+                                if a.unix <= b.unix { snapshot::diff(&a, &b) } else { snapshot::diff(&b, &a) }.to_report()
+                            })
+                        }),
+                        _ => Err("Pick two snapshots.".into()),
+                    });
+                }
+                if w::ghost(ui, ic::FOLDER_OPEN, "Show snapshot folder").clicked() {
+                    kitbag_core::platform::open_in_explorer(&store::snapshot_dir_in(&store::machine_dir()));
+                }
             });
-            ui.horizontal(|ui| {
-                ui.label("Later:  ");
-                pick(ui, "snap-b", &mut self.snap_b);
-            });
-            if crate::widgets::btn(ui, ic::GIT_DIFF, "Compare").clicked() {
-                let a = self.snap_list.get(self.snap_a).map(|x| x.2.clone());
-                let b = self.snap_list.get(self.snap_b).map(|x| x.2.clone());
-                self.snap_diff = Some(match (a, b) {
-                    (Some(a), Some(b)) => snapshot::load(&a).and_then(|a| {
-                        snapshot::load(&b).map(|b| {
-                            // Always compare older -> newer, whatever order they were picked in.
-                            if a.unix <= b.unix {
-                                snapshot::diff(&a, &b)
-                            } else {
-                                snapshot::diff(&b, &a)
-                            }
-                            .to_report()
-                        })
-                    }),
-                    _ => Err("Pick two snapshots.".into()),
-                });
-            }
-            if crate::widgets::small_btn(ui, ic::FOLDER_OPEN, "Show snapshot folder")
-                .clicked()
-            {
-                kitbag_core::platform::open_in_explorer(&store::snapshot_dir_in(
-                    &store::machine_dir(),
-                ));
-            }
         });
         match &self.snap_diff {
             Some(Err(e)) => crate::ui_win::error_card(ui, e),
@@ -387,36 +346,27 @@ impl App {
     // ------------------------------------------------------------ customer summary
 
     fn ui_summary(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+        use crate::widgets as w;
         let (running, report) = self.health_snapshot();
-        crate::widgets::card(ui, |ui| {
-            ui.label(theme::muted("A plain-language summary for the person whose PC this is: what was checked, what was found, what was done (from the audit log, last 12 hours) and your notes. Save or copy it from the bar at the bottom."));
-            ui.horizontal(|ui| {
-                if ui
-                    .add_enabled(
-                        !running,
-                        egui::Button::new(format!(
-                            "{}  Check again and rebuild",
-                            ic::ARROWS_CLOCKWISE
-                        )),
-                    )
-                    .clicked()
-                {
+        let mut tech_changed = false;
+        w::card(ui, |ui| {
+            ui.add(egui::Label::new(theme::dim("A plain-language summary for the person whose PC this is: what was checked, what was found, what was done (from the audit log, last 12 hours) and your notes. Save or copy it from the bar at the bottom.")).wrap());
+            ui.horizontal_wrapped(|ui| {
+                if ui.add_enabled_ui(!running, |ui| w::primary(ui, ic::ARROWS_CLOCKWISE, "Check again and rebuild")).inner.clicked() {
                     self.summary_text.clear();
                     self.start_health_check(ctx);
                 }
-                if crate::widgets::btn(ui, ic::ARROW_CLOCKWISE, "Rebuild")
-                    .clicked()
-                {
+                if w::btn(ui, ic::ARROW_CLOCKWISE, "Rebuild").clicked() {
                     self.summary_text.clear();
                 }
-                ui.checkbox(&mut self.summary_technical, "Include technical details");
+                tech_changed = w::checkbox(ui, &mut self.summary_technical, "Include technical details").changed();
             });
+            if running {
+                w::loading(ui, "Checking this PC...");
+            }
         });
-        if running {
-            ui.horizontal(|ui| {
-                ui.spinner();
-                ui.label(theme::muted("Checking this PC..."));
-            });
+        if tech_changed {
+            self.summary_text.clear();
         }
         let Some(report) = report else {
             if !running {
@@ -429,44 +379,29 @@ impl App {
             let window = 12 * 3600;
             let entries = audit::read_recent(&audit::audit_file(), 500);
             let actions = summary::relevant_actions(&entries, now, window, &audit::machine_name());
-            let notes: Vec<store::Note> = store::notes()
-                .into_iter()
-                .filter(|n| n.unix + window >= now)
-                .collect();
-            let technical = if self.summary_technical {
-                report.to_text()
-            } else {
-                String::new()
-            };
+            let notes: Vec<store::Note> = store::notes().into_iter().filter(|n| n.unix + window >= now).collect();
+            let technical = if self.summary_technical { report.to_text() } else { String::new() };
             self.summary_text = summary::build(&report, &actions, &notes, &technical);
         }
-        crate::widgets::card(ui, |ui| {
-            egui::ScrollArea::vertical()
-                .max_height(480.0)
-                .show(ui, |ui| {
-                    ui.monospace(&self.summary_text);
+        w::card_titled(ui, "Summary", |ui| {
+            egui::Frame::none().fill(theme::OUTPUT).stroke(egui::Stroke::new(1.0_f32, theme::BORDER)).rounding(theme::R_CONTROL).inner_margin(theme::S4).show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                egui::ScrollArea::vertical().max_height(480.0).show(ui, |ui| {
+                    ui.add(egui::Label::new(RichText::new(&self.summary_text).color(theme::TEXT)).selectable(true).wrap());
                 });
+            });
         });
     }
 
     // ------------------------------------------------------------ notes
 
     fn ui_notes(&mut self, ui: &mut egui::Ui) {
-        crate::widgets::card(ui, |ui| {
-            ui.label(theme::muted(format!("Notes are saved on this stick for this PC ({}). They show up in the customer summary and next time you plug in here.", store::hostname())));
-            crate::widgets::named_add(ui, "Note text",
-                egui::TextEdit::multiline(&mut self.note_input)
-                    .desired_rows(3)
-                    .desired_width(f32::INFINITY)
-                    .hint_text("What you found, what you changed, what to watch..."),
-            );
-            if ui
-                .add_enabled(
-                    !self.note_input.trim().is_empty(),
-                    egui::Button::new(format!("{}  Add note", ic::NOTE_PENCIL)),
-                )
-                .clicked()
-            {
+        use crate::widgets as w;
+        w::card(ui, |ui| {
+            w::field_label(ui, &format!("Notes for this PC ({})", store::hostname()));
+            w::notes(ui, &mut self.note_input, "What you found, what you changed, what to watch...", 3, "Note text");
+            ui.label(theme::muted("Notes are saved on this stick for this PC. They show up in the customer summary and next time you plug in here."));
+            if ui.add_enabled_ui(!self.note_input.trim().is_empty(), |ui| w::primary(ui, ic::NOTE_PENCIL, "Add note")).inner.clicked() {
                 self.note_msg = Some(match store::add_note(self.note_input.trim()) {
                     Ok(_) => {
                         self.note_input.clear();
@@ -486,92 +421,72 @@ impl App {
         }
         let notes = self.notes_cache.clone().unwrap_or_default();
         if notes.is_empty() {
-            crate::charts::empty_state(
-                ui,
-                ic::NOTE_PENCIL,
-                "No notes for this PC yet",
-                "Add one above.",
-            );
+            crate::charts::empty_state(ui, ic::NOTE_PENCIL, "No notes for this PC yet", "Add one above.");
+            return;
         }
-        for n in notes.iter().rev() {
-            crate::widgets::card(ui, |ui| {
+        let rev: Vec<&store::Note> = notes.iter().rev().collect();
+        w::card_titled(ui, "Earlier notes", |ui| {
+            w::rows(ui, &rev, |ui, _, n| {
                 ui.label(theme::muted(n.time.clone()));
-                ui.label(&n.text);
+                ui.add(egui::Label::new(RichText::new(&n.text).color(theme::TEXT)).wrap().selectable(true));
             });
-        }
+        });
     }
 
     // ------------------------------------------------------------ help
 
     fn ui_help(&mut self, ui: &mut egui::Ui, _ctx: &egui::Context) {
-        crate::widgets::card(ui, |ui| {
-            ui.horizontal(|ui| {
-                ui.label(ic::MAGNIFYING_GLASS);
-                crate::widgets::named_add(ui, "Describe the problem",
-                    egui::TextEdit::singleline(&mut self.help_query)
-                        .hint_text("Describe the problem: slow, blue screen, printer, wifi...")
-                        .desired_width(f32::INFINITY),
-                );
-            });
+        use crate::widgets as w;
+        w::card(ui, |ui| {
+            w::search(ui, &mut self.help_query, "Describe the problem: slow, blue screen, printer, wifi...", "Describe the problem");
         });
-        let guides: Vec<&'static help::Guide> = if self.help_query.trim().is_empty() {
-            help::GUIDES.iter().collect()
-        } else {
-            help::search(&self.help_query)
-        };
+        let guides: Vec<&'static help::Guide> = if self.help_query.trim().is_empty() { help::GUIDES.iter().collect() } else { help::search(&self.help_query) };
         if guides.is_empty() {
-            crate::charts::empty_state(
-                ui,
-                ic::BOOK_OPEN,
-                "No guide matches",
-                "Try one or two simple words.",
-            );
+            crate::charts::empty_state(ui, ic::BOOK_OPEN, "No guide matches", "Try one or two simple words.");
         }
-        crate::widgets::section(ui, "Guides");
-        ui.horizontal_wrapped(|ui| {
-            for g in &guides {
-                if ui
-                    .selectable_label(self.help_sel == Some(g.id), g.title)
-                    .clicked()
-                {
-                    self.help_sel = Some(g.id);
-                }
-            }
-        });
+        if !guides.is_empty() {
+            w::card_titled(ui, "Guides", |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    ui.spacing_mut().item_spacing = egui::vec2(theme::S2, theme::S2);
+                    for g in &guides {
+                        if w::filter_chip(ui, self.help_sel == Some(g.id), g.title).clicked() {
+                            self.help_sel = Some(g.id);
+                        }
+                    }
+                });
+            });
+        }
         let Some(g) = self.help_sel.and_then(help::find) else {
             return;
         };
         let mut goto: Option<Page> = None;
-        crate::widgets::card(ui, |ui| {
-            ui.label(RichText::new(g.title).size(18.0).family(crate::theme::semibold_family()));
-            ui.label(g.summary);
-            ui.add_space(4.0);
+        w::card(ui, |ui| {
+            ui.label(theme::semibold(g.title, theme::T_CARD + 2.0).color(theme::TEXT));
+            ui.add(egui::Label::new(RichText::new(g.summary).color(theme::TEXT)).wrap());
+            ui.add_space(theme::S2);
             for (i, s) in g.steps.iter().enumerate() {
                 ui.horizontal_top(|ui| {
-                    ui.label(
-                        RichText::new(format!("{}.", i + 1))
-                            .family(crate::theme::semibold_family())
-                            .color(theme::ACCENT),
-                    );
-                    ui.label(*s);
+                    let (r, _) = ui.allocate_exact_size(egui::vec2(26.0, 22.0), egui::Sense::hover());
+                    ui.painter().circle_filled(r.center(), 11.0, theme::SELECTED);
+                    ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, (i + 1).to_string(), theme::font_semibold(theme::T_LABEL), theme::LINK);
+                    ui.add(egui::Label::new(RichText::new(*s).color(theme::TEXT)).wrap());
                 });
+                ui.add_space(theme::S1);
             }
             if !g.pages.is_empty() {
-                crate::widgets::section(ui, "Tools that help");
+                w::section(ui, "Tools that help");
                 ui.horizontal_wrapped(|ui| {
                     for p in g.pages {
                         if let Some(page) = Page::from_id(p) {
-                            if crate::widgets::btn(ui, ic::ARROW_SQUARE_OUT, page.title())
-                                .clicked()
-                            {
+                            if w::btn(ui, ic::ARROW_SQUARE_OUT, page.title()).clicked() {
                                 goto = Some(page);
                             }
                         }
                     }
                 });
             }
-            crate::widgets::section(ui, "When to stop and escalate");
-            ui.label(theme::muted(g.escalate));
+            w::section(ui, "When to stop and escalate");
+            ui.add(egui::Label::new(theme::dim(g.escalate)).wrap());
         });
         if let Some(p) = goto {
             self.go(p);
@@ -581,17 +496,16 @@ impl App {
     // ------------------------------------------------------------ toolbox
 
     fn ui_toolbox(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
-        crate::widgets::card(ui, |ui| {
-            ui.label(theme::muted("Kitbag does not include other vendors' tools (their licences do not allow it). Download the ones you want from the maker's own site and copy them into the tools folder next to Kitbag; they are found automatically, and can be started from here."));
+        use crate::widgets as w;
+        let mut look_again = false;
+        w::card(ui, |ui| {
+            ui.add(egui::Label::new(theme::dim("Kitbag does not include other vendors' tools (their licences do not allow it). Download the ones you want from the maker's own site and copy them into the tools folder next to Kitbag; they are found automatically, and can be started from here.")).wrap());
             match toolbox::tools_folder() {
                 Some(dir) => {
+                    w::field_label(ui, "Tools folder");
                     ui.horizontal_wrapped(|ui| {
-                        ui.label("Tools folder:");
-                        ui.monospace(dir.display().to_string());
-                        if dir.exists()
-                            && crate::widgets::small_btn(ui, ic::FOLDER_OPEN, "Open")
-                                .clicked()
-                        {
+                        ui.label(theme::mono(dir.display().to_string()).color(theme::TEXT));
+                        if dir.exists() && w::button_compact(ui, w::Kind::Secondary, ic::FOLDER_OPEN, "Open").clicked() {
                             kitbag_core::platform::open_in_explorer(&dir);
                         }
                         if !dir.exists() {
@@ -600,117 +514,126 @@ impl App {
                     });
                 }
                 None => {
-                    ui.label(theme::muted(
-                        "Could not work out where Kitbag is running from.",
-                    ));
+                    ui.label(theme::muted("Could not work out where Kitbag is running from."));
                 }
             }
             if let Some(m) = &self.page_note {
                 ui.label(theme::muted(m.clone()));
             }
+            look_again = w::button_compact(ui, w::Kind::Ghost, ic::ARROW_CLOCKWISE, "Look again").clicked();
         });
         let read_only = self.read_only_notice(ui);
+        if look_again {
+            self.toolbox_found = None;
+        }
         if self.toolbox_found.is_none() {
             self.toolbox_found = Some(toolbox::COMPANIONS.iter().map(toolbox::find).collect());
         }
-        if crate::widgets::small_btn(ui, ic::ARROW_CLOCKWISE, "Look again").clicked() {
-            self.toolbox_found = None;
-        }
         let found_all = self.toolbox_found.clone().unwrap_or_default();
-        for (ci, c) in toolbox::COMPANIONS.iter().enumerate() {
-            let found = found_all.get(ci).cloned().flatten();
-            crate::widgets::card(ui, |ui| {
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new(c.name).family(crate::theme::semibold_family()));
-                    match &found {
-                        Some(_) => crate::charts::chip(ui, "FOUND", theme::OK),
-                        None => crate::charts::chip(ui, "NOT FOUND", theme::MUTED),
-                    }
-                });
-                ui.label(theme::muted(c.purpose));
-                if let Some(p) = &found {
-                    ui.monospace(p.display().to_string());
+        let mut goto: Option<Page> = None;
+        w::card_titled(ui, "Companion tools", |ui| {
+            for (ci, c) in toolbox::COMPANIONS.iter().enumerate() {
+                if ci > 0 {
+                    ui.add_space(theme::S1);
+                    w::divider(ui);
+                    ui.add_space(theme::S1);
                 }
-                ui.horizontal(|ui| {
-                    if c.launchable
-                        && found.is_some()
-                        && ui
-                            .add_enabled(
-                                !read_only,
-                                egui::Button::new(format!("{}  Start", ic::PLAY)),
-                            )
-                            .clicked()
-                    {
-                        self.page_note = Some(match toolbox::launch(c.id) {
-                            Ok(p) => format!("Started {}", p.display()),
-                            Err(e) => e,
-                        });
-                    }
-                    if crate::widgets::btn(ui, ic::GLOBE, "Official download page")
-                        .clicked()
-                    {
-                        ctx.open_url(egui::OpenUrl::new_tab(c.url));
-                    }
-                    if let Some(p) = c.used_by.and_then(Page::from_id) {
-                        if ui.small_button(format!("Used by: {}", p.title())).clicked() {
-                            self.go(p);
+                let found = found_all.get(ci).cloned().flatten();
+                ui.horizontal_top(|ui| {
+                    ui.vertical(|ui| {
+                        ui.add_space(1.0);
+                        let (rect, _) = ui.allocate_exact_size(egui::vec2(104.0, 22.0), egui::Sense::hover());
+                        if found.is_some() {
+                            w::paint_pill(ui.painter(), rect.left_center(), ic::CHECK, "Found", theme::OK, theme::OK_BG);
+                        } else {
+                            w::paint_pill(ui.painter(), rect.left_center(), ic::MINUS, "Not found", theme::MUTED, theme::NEUTRAL_BG);
                         }
-                    }
+                    });
+                    ui.vertical(|ui| {
+                        ui.spacing_mut().item_spacing.y = 2.0;
+                        ui.label(theme::semibold(c.name, theme::T_BODY).color(theme::TEXT));
+                        ui.add(egui::Label::new(theme::dim(c.purpose)).wrap());
+                        match &found {
+                            Some(p) => ui.label(theme::mono(p.display().to_string()).color(theme::MUTED)),
+                            None => ui.label(theme::muted("Not found in the tools folder.")),
+                        };
+                        ui.horizontal_wrapped(|ui| {
+                            if c.launchable && found.is_some() && ui.add_enabled_ui(!read_only, |ui| w::button_compact(ui, w::Kind::Secondary, ic::PLAY, "Start")).inner.clicked() {
+                                self.page_note = Some(match toolbox::launch(c.id) {
+                                    Ok(p) => format!("Started {}", p.display()),
+                                    Err(e) => e,
+                                });
+                            }
+                            if w::button_compact(ui, w::Kind::Ghost, ic::GLOBE, "Official download page").clicked() {
+                                ctx.open_url(egui::OpenUrl::new_tab(c.url));
+                            }
+                            if let Some(p) = c.used_by.and_then(Page::from_id) {
+                                if w::button_compact(ui, w::Kind::Ghost, ic::ARROW_SQUARE_OUT, &format!("Used by: {}", p.title())).clicked() {
+                                    goto = Some(p);
+                                }
+                            }
+                        });
+                    });
                 });
-            });
+            }
+        });
+        if let Some(p) = goto {
+            self.go(p);
         }
     }
 
     // ------------------------------------------------------------ vetted scripts (shown on the fix page)
 
     pub(crate) fn ui_scripts_section(&mut self, ui: &mut egui::Ui, read_only: bool) {
-        crate::widgets::section(ui, "Your own scripts");
+        use crate::widgets as w;
         if self.scripts.is_none() {
             self.scripts = Some(scriptrunner::list());
         }
         let (list, err) = self.scripts.clone().unwrap_or_default();
-        crate::widgets::card(ui, |ui| {
-            ui.label(theme::muted("PowerShell scripts listed in fixes.json inside a folder named fixes (next to Kitbag, or under the ProgramData Kitbag folder when installed). A script runs only if its SHA-256 matches the one in the list, which catches accidental edits and corrupted copies. It is not code signing: whoever can edit the list can approve any script, so keep the folder write-protected. Every run is written to the audit log."));
+        let mut reload = false;
+        w::card(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.label(theme::card_title("Your own scripts"));
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    reload = w::button_compact(ui, w::Kind::Ghost, ic::ARROW_CLOCKWISE, "Reload list").clicked();
+                });
+            });
+            ui.add(egui::Label::new(theme::muted("PowerShell scripts listed in fixes.json inside a folder named fixes (next to Kitbag, or under the ProgramData Kitbag folder when installed). A script runs only if its SHA-256 matches the one in the list, which catches accidental edits and corrupted copies. It is not code signing: whoever can edit the list can approve any script, so keep the folder write-protected. Every run is written to the audit log.")).wrap());
             if let Some(e) = &err {
-                ui.label(theme::warn_text(e.clone()));
+                ui.add(egui::Label::new(theme::warn_text(e.clone())).wrap());
             }
             if list.is_empty() && err.is_none() {
-                ui.label(theme::muted("No scripts listed. See docs/IT-ADMIN.md for the format; `kb fix hash <file>` prints the hash to put in the list."));
+                ui.label(theme::dim("No scripts listed. See docs/IT-ADMIN.md for the format; `kb fix hash <file>` prints the hash to put in the list."));
             }
-            if crate::widgets::small_btn(ui, ic::ARROW_CLOCKWISE, "Reload list")
-                .clicked()
-            {
-                self.scripts = None;
-            }
-        });
-        for s in list {
-            crate::widgets::card(ui, |ui| {
+            for (k, s) in list.iter().enumerate() {
+                if k > 0 {
+                    w::divider(ui);
+                }
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new(&s.name).family(crate::theme::semibold_family()));
-                    if s.admin {
-                        ui.label(theme::muted("admin"));
-                    }
+                    ui.set_min_height(theme::CONTROL_H + theme::S2);
+                    ui.allocate_ui_with_layout(egui::vec2((ui.available_width() - 110.0).max(160.0), 0.0), egui::Layout::top_down(egui::Align::Min), |ui| {
+                        ui.spacing_mut().item_spacing.y = 2.0;
+                        w::pill_row(ui, |ui| {
+                            ui.label(theme::semibold(&s.name, theme::T_BODY).color(theme::TEXT));
+                            if s.admin {
+                                w::pill(ui, "", "Admin", theme::MUTED, theme::NEUTRAL_BG);
+                            }
+                        });
+                        if !s.description.is_empty() {
+                            ui.add(egui::Label::new(theme::dim(&s.description)).wrap());
+                        }
+                        ui.label(theme::mono(format!("{}  {}", s.file, &s.sha256[..s.sha256.len().min(12)])).color(theme::MUTED));
+                    });
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui
-                            .add_enabled(
-                                !self.busy && !read_only,
-                                egui::Button::new(format!("{}  Run...", ic::PLAY)),
-                            )
-                            .clicked()
-                        {
+                        if ui.add_enabled_ui(!self.busy && !read_only, |ui| w::btn(ui, ic::PLAY, "Run...")).inner.clicked() {
                             self.script_confirm = Some(s.id.clone());
                         }
                     });
                 });
-                if !s.description.is_empty() {
-                    ui.label(theme::muted(&s.description));
-                }
-                ui.label(theme::muted(format!(
-                    "{}  {}",
-                    s.file,
-                    &s.sha256[..s.sha256.len().min(12)]
-                )));
-            });
+            }
+        });
+        if reload {
+            self.scripts = None;
         }
     }
 
@@ -718,50 +641,31 @@ impl App {
         let Some(id) = self.script_confirm.clone() else {
             return;
         };
-        let Some(s) = self
-            .scripts
-            .as_ref()
-            .and_then(|(l, _)| l.iter().find(|s| s.id == id).cloned())
-        else {
+        let Some(s) = self.scripts.as_ref().and_then(|(l, _)| l.iter().find(|s| s.id == id).cloned()) else {
             self.script_confirm = None;
             return;
         };
-        let (mut run, mut close) = (false, false);
-        egui::Window::new("Run this script?")
-            .collapsible(false)
-            .resizable(false)
-            .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
-            .show(ctx, |ui| {
-                ui.set_max_width(440.0);
-                ui.label(RichText::new(&s.name).family(crate::theme::semibold_family()));
-                ui.label(&s.description);
-                ui.label(theme::muted(format!(
-                    "File: {}\nSHA-256: {}",
-                    s.file, s.sha256
-                )));
-                if s.admin && !self.is_admin {
-                    ui.label(theme::warn_text(
-                        "Not running as administrator: this will probably fail.",
-                    ));
+        let admin_warn = s.admin && !self.is_admin;
+        let answer = crate::widgets::confirm_dialog_with(
+            ctx,
+            "script-confirm",
+            &format!("Run \"{}\"?", s.name),
+            &s.description,
+            "No backup is made; the script runs as written and is logged in the audit log.",
+            "Run script",
+            |ui| {
+                ui.label(theme::mono(format!("{}\nSHA-256 {}", s.file, s.sha256)).color(theme::MUTED));
+                if admin_warn {
+                    ui.label(theme::warn_text("Not running as administrator: this will probably fail."));
                 }
-                ui.add_space(8.0);
-                ui.horizontal(|ui| {
-                    if ui.button(RichText::new("Run script").family(crate::theme::semibold_family())).clicked() {
-                        run = true;
-                    }
-                    if crate::widgets::btn(ui, ic::X, "Cancel").clicked() {
-                        close = true;
-                    }
-                });
-            });
-        if run {
+            },
+        );
+        if answer == crate::widgets::Confirm::Go {
             self.script_confirm = None;
             self.repair_result = None;
-            self.spawn(ctx, "Running script", move |_| {
-                Msg::Repaired(scriptrunner::run(&id))
-            });
+            self.spawn(ctx, "Running script", move |_| Msg::Repaired(scriptrunner::run(&id)));
         }
-        if close {
+        if answer == crate::widgets::Confirm::Cancel {
             self.script_confirm = None;
         }
     }
