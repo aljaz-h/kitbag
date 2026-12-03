@@ -310,10 +310,8 @@ impl App {
             }
         }
         if wait_more {
-            if let UpdState::StartProblem { launched, .. } = std::mem::take(&mut self.upd) {
-                if let Some(l) = launched {
-                    self.upd = UpdState::Restarting(l);
-                }
+            if let UpdState::StartProblem { launched: Some(l), .. } = std::mem::take(&mut self.upd) {
+                self.upd = UpdState::Restarting(l);
             }
         }
         if restore {
